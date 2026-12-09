@@ -1,0 +1,88 @@
+{
+  "hardware": {
+    "platform": "Linux-6.12.105+-x86_64-with-glibc2.36",
+    "python": "3.11.2",
+    "gcc": "gcc (Debian 12.2.0-14+deb12u1) 12.2.0",
+    "flags": "-std=c99 -O2 -lm vs -std=c++17 -O2"
+  },
+  "sroa_performance": {
+    "steps": 200000,
+    "trials": 7,
+    "compile_breakdown_ms": {
+      "noether_frontend_and_symbolic": 46.72,
+      "noether_gcc_O2": 123.63,
+      "noether_total": 170.36,
+      "strong_cpp17_gpp_O2": 238.55
+    },
+    "v03_sroa_monitor_off": {
+      "median_ms": 13.35,
+      "stdev_ms": 0.11,
+      "min_ms": 13.25,
+      "max_ms": 13.55,
+      "binary_bytes": 20680,
+      "output": "Manipulator Final Hamiltonian (J): 1.237161"
+    },
+    "v03_sroa_monitor_on": {
+      "median_ms": 14.69,
+      "stdev_ms": 0.16,
+      "min_ms": 14.59,
+      "max_ms": 15.03,
+      "binary_bytes": 20680,
+      "output": "Manipulator Final Hamiltonian (J): 1.237161"
+    },
+    "v02_legacy_struct_monitor_off": {
+      "median_ms": 19.54,
+      "stdev_ms": 0.12,
+      "min_ms": 19.48,
+      "max_ms": 19.81,
+      "binary_bytes": 20688,
+      "output": "Manipulator Final Hamiltonian (J): 1.237161"
+    },
+    "strong_cpp17_O2": {
+      "median_ms": 13.58,
+      "stdev_ms": 0.11,
+      "min_ms": 13.36,
+      "max_ms": 13.69,
+      "binary_bytes": 20440,
+      "output": "Flagship Manipulator Final Hamiltonian (J): 1.237161"
+    },
+    "sroa_speedup_vs_v02_struct": 1.46,
+    "sroa_ratio_vs_strong_cpp17": 0.98,
+    "monitoring_overhead_pct": 10.04,
+    "generic_specializations": 3
+  },
+  "flagship_verification_timing": {
+    "v03_flagship_1_manipulator.nth": {
+      "frontend_total_ms": 10.63,
+      "monomorphized_generics": 3,
+      "smt_proofs": []
+    },
+    "v03_flagship_2_ev_powertrain.nth": {
+      "frontend_total_ms": 145.3,
+      "monomorphized_generics": 1,
+      "smt_proofs": [
+        {
+          "status": "PROVEN",
+          "elapsed_ms": 113.79,
+          "desc": "Hybrid 'EVPowertrain' autonomous passivity (dH/dt <= 0 when inputs=0)"
+        },
+        {
+          "status": "PROVEN",
+          "elapsed_ms": 15.36,
+          "desc": "Hybrid 'EVPowertrain' SMT invariant"
+        }
+      ]
+    },
+    "v03_flagship_3_thermal_electrical.nth": {
+      "frontend_total_ms": 29.48,
+      "monomorphized_generics": 0,
+      "smt_proofs": [
+        {
+          "status": "PROVEN",
+          "elapsed_ms": 24.66,
+          "desc": "Hybrid 'ThermalMOSFET' SMT invariant"
+        }
+      ]
+    }
+  }
+}

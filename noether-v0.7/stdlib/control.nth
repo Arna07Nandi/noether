@@ -1,0 +1,22 @@
+// Noether Standard Library: control.nth
+// Dimensionally-safe real-time feedback controllers.
+
+fn pd_torque(
+    target: rad,
+    actual: rad,
+    omega: rad/s,
+    kp: N*m/rad,
+    kd: N*m*s/rad,
+    max_torque: N*m
+) -> N*m {
+    let err: rad = target - actual;
+    let raw: N*m = kp * err - kd * omega;
+    return clamp(raw, -max_torque, max_torque);
+}
+
+fn safe_divide_voltage(power: W, current: A) -> Result<V, str> {
+    if abs(current) < 1e-9 [A] {
+        return Err("Division by near-zero current");
+    }
+    return Ok(power / current);
+}

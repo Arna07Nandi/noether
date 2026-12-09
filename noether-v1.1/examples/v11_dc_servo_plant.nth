@@ -1,0 +1,54 @@
+// Noether v1.1 Flagship Electromechanical Plant:
+// DC Motor Position Servo with Gearbox, Derived `let` Constants inside `hybrid`,
+// 1 kHz Discrete PI Position Controller, and Runtime Safety Invariants.
+
+hybrid DCServo {
+    param R: Ohm = 2.0 [Ohm];
+    param L: H = 0.005 [H];
+    param K_t: N*m/(A*rad) = 0.15 [N*m/(A*rad)];
+    param K_e: V*s/rad = 0.15 [V*s/rad];
+    param J_m: kg*m^2/rad^2 = 0.0005 [kg*m^2/rad^2];
+    param J_load: kg*m^2/rad^2 = 0.02 [kg*m^2/rad^2];
+    param gear: f64 = 10.0;
+    param b_visc: N*m*s/rad^2 = 0.001 [N*m*s/rad^2];
+
+    // v1.1 Derived physical constants right inside `hybrid`!
+    let J_eq = J_m + J_load / (gear * gear);
+    let target_theta: rad = 1.0 [rad];
+    let Kp: V/rad = 24.0 [V/rad];
+    let Ki: V/(rad*s) = 4.0 [V/(rad*s)];
+
+    state i_arm: A = 0.0 [A];
+    state omega: rad/s = 0.0 [rad/s];
+    state theta: rad = 0.0 [rad];
+    state err_int: rad*s = 0.0 [rad*s];
+    input v_cmd: V = 0.0 [V];
+
+    der i_arm = (v_cmd - R * i_arm - K_e * omega) / L;
+    der omega = (K_t * i_arm - b_visc * omega) / J_eq;
+    der theta = omega / gear;
+    der err_int = target_theta - theta;
+
+    energy = 0.5 * L * i_arm * i_arm + 0.5 * J_eq * omega * omega;
+
+    tick every 0.001 [s] {
+        let err = target_theta - theta;
+        let raw_v = Kp * err + Ki * err_int;
+        if raw_v > 24.0 [V] {
+            v_cmd = 24.0 [V];
+        } else {
+            if raw_v < -24.0 [V] {
+                v_cmd = -24.0 [V];
+            } else {
+                v_cmd = raw_v;
+            }
+        }
+    }
+
+    invariant abs(i_arm) < 25.0 [A];
+    invariant abs(omega) < 300.0 [rad/s];
+    invariant abs(theta) < 5.0 [rad];
+}
+
+let e_servo = simulate(DCServo, 0.5 [s], 0.0002 [s], "rk4");
+print("DC Servo final stored energy (J):", e_servo);

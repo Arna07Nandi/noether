@@ -1,0 +1,36 @@
+// Noether v0.7 Flagship — Nonlinear Transcendental Index-1 DAE (Newton-Raphson) + Native C99 Typed Lists
+// The implicit diode-like node equation `v_node + 0.5 [V] * sin(v_node / 1.0 [V]) == v_in`
+// has NO elementary closed-form solution. Noether v0.7 verifies Index-1 nonsingularity
+// (det(dG/dv_node) = 1 + 0.5*cos(v_node) != 0) and lowers it to a full-Jacobian Newton-Raphson solver!
+
+hybrid NonlinearDiodeRC {
+    param R_c: Ohm = 50.0 [Ohm];
+    param C_cap: F = 0.001 [F];
+    param v_in: V = 3.0 [V];
+
+    state v_cap: V = 0.0 [V];
+    alg v_node: V = 2.0 [V];
+
+    // Transcendental implicit Index-1 algebraic equation (no closed-form solution!)
+    eq v_node + 0.5 [V] * sin(v_node / 1.0 [V]) == v_in;
+
+    // Coupled capacitor charging ODE
+    der v_cap = (v_node - v_cap) / (R_c * C_cap);
+
+    energy = 0.5 * C_cap * v_cap * v_cap;
+    invariant v_cap >= -0.001 [V];
+}
+
+fn main() {
+    let e_nl = simulate(NonlinearDiodeRC, 0.5 [s], 1.0 [ms], "rk4");
+
+    // Native C99 compiled physical-quantity lists
+    let waypoints: [m] = [1.5 [m], 3.0 [m], 4.5 [m], 6.0 [m]];
+    let mut total_dist: m = 0.0 [m];
+    for i in 0..len(waypoints) {
+        total_dist = total_dist + waypoints[i];
+    }
+
+    print("Nonlinear Transcendental DAE Final Energy (J):", e_nl);
+    print("Compiled Physical List Sum (m):", total_dist, "| Count:", len(waypoints));
+}

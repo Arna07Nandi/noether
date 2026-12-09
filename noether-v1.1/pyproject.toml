@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "noether-lang"
+version = "1.1.0"
+description = "Noether — Compiled Cyber-Physical Systems Programming Language with Physical-Contract Typing and Zero-Cost Hybrid C99 Lowering"
+requires-python = ">=3.11"
+dependencies = [
+    "sympy>=1.13",
+    "z3-solver>=4.12",
+]
+
+[project.scripts]
+noether = "noether.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]

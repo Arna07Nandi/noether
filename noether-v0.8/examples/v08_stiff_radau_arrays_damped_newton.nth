@@ -1,0 +1,33 @@
+// Noether v0.8 Flagship Example:
+// 1. L-Stable 2-Stage 3rd-Order Radau IIA on an Ultra-Stiff RC Mode (lambda*dt = -100)
+// 2. Strongly Nonlinear Shockley Exponential Diode DAE (Armijo Damped Newton)
+// 3. Compile-Time Fixed-Size Physical Arrays ([N/m; 3]) with Zero-Heap Exact C99 Lowering
+
+hybrid UltraStiffRC {
+    param R: Ohm = 1.0 [Ohm];
+    param C: F = 0.0001 [F];
+    state vc: V = 10.0 [V];
+    der vc = -vc / (R * C);
+    energy = 0.5 * C * vc * vc;
+}
+
+hybrid ShockleyDiodeRC {
+    param R: Ohm = 100.0 [Ohm];
+    param C: F = 0.001 [F];
+    param v_in: V = 5.0 [V];
+    state vc: V = 0.0 [V];
+    alg v_d: V = 8.0 [V];
+    eq v_d + 0.001 [V] * (exp(v_d / 0.5 [V]) - 1.0) == v_in;
+    der vc = (v_d - vc) / (R * C);
+    energy = 0.5 * C * vc * vc;
+}
+
+let e_radau = simulate(UltraStiffRC, 0.1 [s], 0.01 [s], "radau");
+let e_diode = simulate(ShockleyDiodeRC, 0.5 [s], 0.005 [s], "radau");
+
+let gains: [N/m; 3] = [10.0 [N/m], 20.0 [N/m], 30.0 [N/m]];
+let total_k: N/m = gains[0] + gains[1] + gains[2];
+
+print("Ultra-Stiff RC Final Energy (Radau IIA, J):", e_radau);
+print("Shockley Exponential Diode DAE Final Energy (J):", e_diode);
+print("Fixed-Size Array [N/m; 3] Sum:", total_k, "| Len:", len(gains));

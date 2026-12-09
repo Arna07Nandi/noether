@@ -1,0 +1,21 @@
+// Noether v1.0 Standard Library — Classical Mechanics (std::mechanics)
+
+fn kinetic_energy(mass: kg, vel: m/s) -> J {
+    return 0.5 * mass * vel * vel;
+}
+
+fn gravitational_potential(mass: kg, g: m/s^2, height: m) -> J {
+    return mass * g * height;
+}
+
+fn spring_energy(stiffness: N/m, disp: m) -> J {
+    return 0.5 * stiffness * disp * disp;
+}
+
+fn hooke_force(stiffness: N/m, disp: m) -> N {
+    return -stiffness * disp;
+}
+
+fn linear_momentum(mass: kg, vel: m/s) -> kg*m/s {
+    return mass * vel;
+}

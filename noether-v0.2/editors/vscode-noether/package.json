@@ -1,0 +1,22 @@
+{
+  "name": "noether-lang",
+  "displayName": "Noether Language Support",
+  "description": "Syntax highlighting and language configuration for Noether (.nth) — Conservation- & Frame-Typed Cyber-Physical Programming Language",
+  "version": "0.1.0",
+  "publisher": "noether-lang",
+  "engines": { "vscode": "^1.80.0" },
+  "categories": ["Programming Languages"],
+  "contributes": {
+    "languages": [{
+      "id": "noether",
+      "aliases": ["Noether", "noether"],
+      "extensions": [".nth"],
+      "configuration": "./language-configuration.json"
+    }],
+    "grammars": [{
+      "language": "noether",
+      "scopeName": "source.noether",
+      "path": "./syntaxes/noether.tmLanguage.json"
+    }]
+  }
+}

@@ -1,0 +1,10 @@
+// 07 — Error Handling with Result<T, E>
+import control;
+
+fn main() {
+    let r_ok: Result<V, str> = safe_divide_voltage(240.0 [W], 10.0 [A]);
+    let r_bad: Result<V, str> = safe_divide_voltage(240.0 [W], 0.0 [A]);
+
+    print("Valid voltage ok?:", is_ok(r_ok), "value (V):", unwrap(r_ok));
+    print("Zero-current ok?:", is_ok(r_bad), "fallback (V):", unwrap_or(r_bad, 0.0 [V]));
+}

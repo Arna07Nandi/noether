@@ -1,0 +1,53 @@
+{
+  "hardware": {
+    "platform": "Linux-6.12.105+-x86_64-with-glibc2.36",
+    "gcc": "gcc (Debian 12.2.0-14+deb12u1) 12.2.0"
+  },
+  "index3_pendulum_10s": {
+    "rk45_adaptive": {
+      "median_ms": 0.58,
+      "stdev_ms": 0.18,
+      "min_ms": 0.56,
+      "max_ms": 1.05,
+      "binary_bytes": 20456,
+      "output": "Index-3 Cartesian Pendulum Final Energy (J): 9.809975\nGeneric Phase1D<m> step (m): 2.000000",
+      "frontend_plus_pantelides_ms": 230.58,
+      "dae_reduction_ms": 227.2,
+      "dae_index": 3,
+      "final_energy_J": 9.809975,
+      "abs_energy_err_J": 2.5000000000829914e-05,
+      "accepted_steps": 260,
+      "rejected_steps": 35
+    },
+    "rk4_fine_1ms": {
+      "median_ms": 1.2,
+      "stdev_ms": 0.14,
+      "min_ms": 1.12,
+      "max_ms": 1.52,
+      "binary_bytes": 16256,
+      "output": "Index-3 Cartesian Pendulum Final Energy (J): 9.810000\nGeneric Phase1D<m> step (m): 2.000000",
+      "frontend_plus_pantelides_ms": 64.99,
+      "dae_reduction_ms": 61.81,
+      "dae_index": 3,
+      "final_energy_J": 9.81,
+      "abs_energy_err_J": 0.0
+    },
+    "rk4_coarse_10ms": {
+      "median_ms": 0.62,
+      "stdev_ms": 0.17,
+      "min_ms": 0.58,
+      "max_ms": 1.01,
+      "binary_bytes": 16264,
+      "output": "Index-3 Cartesian Pendulum Final Energy (J): 9.810474\nGeneric Phase1D<m> step (m): 2.000000",
+      "frontend_plus_pantelides_ms": 65.56,
+      "dae_reduction_ms": 62.35,
+      "dae_index": 3,
+      "final_energy_J": 9.810474,
+      "abs_energy_err_J": 0.0004739999999987532
+    }
+  },
+  "generic_struct_binary_bytes": {
+    "generic_monomorphized": 16032,
+    "handwritten_concrete": 16032
+  }
+}

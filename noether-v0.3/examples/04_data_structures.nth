@@ -1,0 +1,28 @@
+// 04 — Structs and Compile-Time 3D Coordinate Frames
+frame World;
+frame RobotBase;
+frame Lidar;
+
+struct Waypoint {
+    pos: Vec3<m, World>,
+    speed_limit: m/s
+}
+
+fn main() {
+    // Obstacle detected in Lidar frame
+    let obs_lidar: Vec3<m, Lidar> = vec3(2.0, 0.5, 0.0) [m @ Lidar];
+
+    // Kinematic chain: Lidar -> RobotBase -> World
+    let tf_lidar_to_base: Transform<Lidar -> RobotBase> =
+        transform(Lidar, RobotBase, 0.3 [m], 0.0 [m], 0.4 [m], 0.0 [rad]);
+    let tf_base_to_world: Transform<RobotBase -> World> =
+        transform(RobotBase, World, 5.0 [m], 2.0 [m], 0.0 [m], 90.0 [deg]);
+
+    let tf_lidar_to_world: Transform<Lidar -> World> = compose(tf_base_to_world, tf_lidar_to_base);
+    let obs_world: Vec3<m, World> = apply(tf_lidar_to_world, obs_lidar);
+
+    let wp = Waypoint { pos: obs_world, speed_limit: 1.5 [m/s] };
+    print("Obstacle in World frame (m):", wp.pos);
+    print("Distance from origin (m):", norm(wp.pos));
+    print("Speed limit (m/s):", wp.speed_limit);
+}

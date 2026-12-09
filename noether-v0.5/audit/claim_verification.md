@@ -1,0 +1,10 @@
+# Phase 1 — Documentation Claim Verification Against Actual v0.1 Source Code
+
+| Claim in v0.1 Docs / Website | Verdict | Code Evidence |
+|---|---|---|
+| "Zero-cost erasure of `Quantity<Dim>` and `conserved<Dim>` to unboxed IEEE-754 `double`" | **Verified** | `ir.py:erase_type()` maps both to `"f64"`, `codegen_c.py:c_type()` emits raw `double`. Measured 64.79 ms vs 64.69 ms C++17 (1.00×). |
+| "Compile-time 3D coordinate frames and rigid-body transforms" | **Overstated (Partially True)** | Frame typing is truly 3D (`NthVec3 { x, y, z }`), **but** `NthTransform` only stores `{ tx, ty, tz, yaw }` (2D rotation around Z, not full 3D SO(3)!). **Must fix in v0.2 with full SO(3) quaternions.** |
+| "Enforces physical conservation laws at compile time" | **Overstated (Conflates Ownership with Physics)** | `typechecker.py` enforces **linear ownership** of `conserved<Dim>` tokens, NOT physical balance equations ($\dot{H} = P_{\text{in}} - P_{\text{out}} - P_{\text{loss}}$) inside `hybrid` ODEs! **Must fix in v0.2.** |
+| "10/10 seeded CPS bugs caught vs 0/10 C++17 and Python" | **Verified but Weak Baseline** | True against raw `double` C++17 (`flagship_equivalent.cpp`), **but** a strong template-typed C++17 implementation (`Qty<M,L,T>` + phantom frames) WOULD catch several of those bugs! **Must run fair competitive experiment in Phase 6.** |
+| "Bit-exact agreement across Noether, C99, Python, and C++17 (`3.677494`)" | **Partially Verified (Formatting Caveat)** | Output matches to 6 decimal places (`%.6f`) on x86_64 GCC 12.2 `-O2` without `-ffast-math`, but true IEEE-754 bit-exactness can diverge under `-mfma`, `-ffast-math`, or different algebraic evaluation orders. **Must document honestly in Phase 7.** |
+| "2nd-order Störmer-Verlet symplectic integrator preserves energy" | **Conditionally True** | True ONLY for separable Hamiltonian systems ($H(q,p)=T(p)+V(q)$) ordered `(q..., p...)` with no velocity-dependent damping. v0.1 accepts `"symplectic"` on non-separable/damped systems without error! **Must fix in Phase 4.** |

@@ -1,0 +1,44 @@
+// Phase 6 Flagship #3 — Coupled Thermal-Electrical Power MOSFET & Heatsink (Noether v0.3)
+// Demonstrates: Multi-domain electrical Joule heating (I^2 * R) driving thermal ODE,
+// Z3 SMT Differential Barrier Proof (`prove T_dev >= 298.15 [K];` proving temperature can
+// NEVER drop below ambient 298.15 K!), Symbolic Energy Balance, and Guarded Thermal Shutdown!
+
+hybrid ThermalMOSFET {
+    param R_on: Ohm = 0.08 [Ohm];
+    param C_th: J/K = 25.0 [J/K];
+    param G_th: W/K = 1.2 [W/K];
+    param T_amb: K = 298.15 [K];
+
+    state T_dev: K = 298.15 [K];
+    input i_load: A = 25.0 [A];
+
+    // Thermal ODE: C_th * dT/dt = I^2 * R_on - G_th * (T_dev - T_amb)
+    der T_dev = (i_load * i_load * R_on - G_th * (T_dev - T_amb)) / C_th;
+
+    // Stored sensible thermal energy relative to ambient (J)
+    energy = C_th * (T_dev - T_amb);
+
+    // Exact Symbolic Conservation Proof: dE_th/dt == P_joule - P_convection
+    balance thermal_power {
+        in:   i_load * i_load * R_on,
+        out:  G_th * (T_dev - T_amb),
+        loss: 0.0 [W],
+        tol:  0.05 [W]
+    }
+
+    // Z3 SMT Differential Barrier Proof:
+    // At boundary T_dev == T_amb, dT_dev/dt = I^2 * R_on / C_th >= 0 for ALL real i_load!
+    prove T_dev >= 298.15 [K];
+
+    // Phase 5 Guarded Thermal Protection Event: shut off load above 335 K
+    on T_dev > 335.0 [K] {
+        i_load = 0.0 [A];
+    }
+
+    invariant T_dev < 360.0 [K];
+}
+
+fn main() {
+    let e_th = simulate(ThermalMOSFET, 60.0 [s], 50.0 [ms], "implicit_midpoint");
+    print("Coupled Thermal-Electrical MOSFET Final Thermal Energy above Ambient (J):", e_th);
+}

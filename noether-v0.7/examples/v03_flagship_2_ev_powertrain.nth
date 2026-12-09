@@ -1,0 +1,67 @@
+// Phase 6 Flagship #2 — Battery-Electric Vehicle Powertrain (Noether v0.3)
+// Integrates: Coupled Electrical Inverter/Motor + Translational Vehicle Dynamics,
+// Exact Symbolic Lie-Derivative `balance power`, Z3 SMT Proofs (`prove passive;`, `prove energy >= 0.0 [J];`),
+// Generic `euler_step<D>`, and Strict Linear `conserved<J>` Battery Accounting.
+
+import physics;
+
+fn euler_step<D>(x: Quantity<D>, rate: Quantity<D/s>, dt: s) -> Quantity<D> {
+    return x + rate * dt;
+}
+
+hybrid EVPowertrain {
+    // Reciprocal electromechanical gear-motor coupling: K_em = Kt / r_wheel = 12.0 N/A == 12.0 V*s/m
+    param R_inv: Ohm = 0.2 [Ohm];
+    param L_mot: H = 0.004 [H];
+    param K_em: N/A = 12.0 [N/A];
+    param M_veh: kg = 1500.0 [kg];
+    param c_roll: N*s/m = 45.0 [N*s/m];
+    param v_target: m/s = 25.0 [m/s];
+
+    state i_mot: A = 0.0 [A];
+    state v_veh: m/s = 0.0 [m/s];
+    input v_bat: V = 0.0 [V];
+
+    der i_mot = (v_bat - R_inv * i_mot - K_em * v_veh) / L_mot;
+    der v_veh = (K_em * i_mot - c_roll * v_veh) / M_veh;
+
+    // Stored magnetic + translational kinetic energy (J)
+    energy = 0.5 * L_mot * i_mot * i_mot + 0.5 * M_veh * v_veh * v_veh;
+
+    // Symbolic Lie-derivative exact proof: dH/dt == v_bat*i_mot - (R_inv*i_mot^2 + c_roll*v_veh^2)
+    balance power {
+        in:   v_bat * i_mot,
+        out:  0.0 [W],
+        loss: R_inv * i_mot * i_mot + c_roll * v_veh * v_veh,
+        tol:  5.0 [W]
+    }
+
+    // Z3 SMT Formal Proofs (QF_NRA):
+    prove passive;
+    prove energy >= 0.0 [J];
+
+    // 50 Hz Vehicle Cruise Controller
+    tick every 20.0 [ms] {
+        let err: m/s = v_target - v_veh;
+        v_bat = clamp(err * 28.0 [V*s/m], -80.0 [V], 80.0 [V]);
+    }
+
+    invariant abs(i_mot) < 450.0 [A];
+    invariant v_veh >= -1.0 [m/s];
+}
+
+fn main() {
+    let final_ke = simulate(EVPowertrain, 10.0 [s], 0.1 [ms], "rk4");
+    let projected_dist: m = euler_step(0.0 [m], 20.0 [m/s], 10.0 [s]);
+
+    let pack_draw: conserved<J> = source(800.0 [kJ]);
+    let regen: conserved<J>     = source(50.0 [kJ]);
+    let total_e: conserved<J>   = merge(pack_draw, regen);
+    let (traction, heat)        = split(total_e, 0.89);
+
+    print("EV Powertrain Final Stored Energy (J):", final_ke);
+    print("Generic euler_step projected distance (m):", projected_dist);
+    print("Linear EV Budget -> Traction (J):", measure(traction), "| Heat (J):", measure(heat));
+    dissipate(traction);
+    dissipate(heat);
+}

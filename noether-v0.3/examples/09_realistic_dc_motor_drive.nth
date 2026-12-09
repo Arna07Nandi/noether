@@ -1,0 +1,43 @@
+// 09 — Realistic Closed-Loop Electromechanical DC Motor Drive
+// Unifies Port-Hamiltonian Electrical + Rotational ports, continuous ODEs,
+// and a discrete 100 Hz real-time PI speed controller in one verified file.
+import physics;
+
+hybrid DCMotorDrive {
+    param R: Ohm = 1.2 [Ohm];
+    param L: H = 0.005 [H];
+    param Kt: N*m/A = 0.15 [N*m/A];
+    param Ke: V*s/rad = 0.15 [V*s/rad];
+    param J_rot: kg*m^2 = 0.002 [kg*m^2];
+    param b_damp: N*m*s/rad = 0.001 [N*m*s/rad];
+    param omega_ref: rad/s = 50.0 [rad/s];
+
+    state i_arm: A = 0.0 [A];
+    state omega: rad/s = 0.0 [rad/s];
+    input v_bus: V = 0.0 [V];
+
+    // Electrical KVL: L * di/dt = v_bus - R*i - Ke*omega
+    der i_arm = (v_bus - R * i_arm - Ke * omega) / L;
+
+    // Rotational Newton-Euler: J * d(omega)/dt = (Kt*i - b*omega) * [rad] / J
+    der omega = (Kt * i_arm - b_damp * omega) * 1.0 [rad] / J_rot;
+
+    // Total stored electromagnetic + rotational kinetic energy (Hamiltonian in Joules)
+    energy = 0.5 * L * i_arm * i_arm + 0.5 * J_rot * (omega * omega) / (1.0 [rad^2]);
+
+    // 100 Hz discrete digital controller (every 10 ms)
+    tick every 10.0 [ms] {
+        let err: rad/s = omega_ref - omega;
+        let v_cmd: V = err * 0.6 [V*s/rad];
+        v_bus = clamp(v_cmd, -24.0 [V], 24.0 [V]);
+    }
+
+    // Physical safety invariants checked continuously
+    invariant abs(i_arm) < 25.0 [A];
+    invariant abs(omega) < 120.0 [rad/s];
+}
+
+fn main() {
+    let final_energy = simulate(DCMotorDrive, 1.5 [s], 0.5 [ms], "rk4");
+    print("DC Motor Drive final stored Hamiltonian energy (J):", final_energy);
+}

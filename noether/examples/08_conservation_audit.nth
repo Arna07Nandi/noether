@@ -1,0 +1,34 @@
+// 08 — Linear Physical Conservation Audit (EV Powertrain Energy Budget)
+// Every Joule drawn from the battery MUST be accounted for at compile time!
+// Dropping or duplicating any `conserved<J>` variable fails compilation.
+
+fn inverter_stage(e_in: conserved<J>, efficiency: f64) -> conserved<J> {
+    let (e_ac, e_sw_loss) = split(e_in, efficiency);
+    dissipate(e_sw_loss);
+    return e_ac;
+}
+
+fn motor_stage(e_elec: conserved<J>, eta_motor: f64) -> conserved<J> {
+    let (e_shaft, e_copper_loss) = split(e_elec, eta_motor);
+    dissipate(e_copper_loss);
+    return e_shaft;
+}
+
+fn main() {
+    let battery_draw: conserved<J> = source(500.0 [kJ]);
+    let regen_capture: conserved<J> = source(40.0 [kJ]);
+    let total_input: conserved<J> = merge(battery_draw, regen_capture);
+
+    let after_inverter: conserved<J> = inverter_stage(total_input, 0.96);
+    let wheel_energy: conserved<J> = motor_stage(after_inverter, 0.92);
+
+    let delivered: J = measure(wheel_energy);
+    let total_in_j: J = 540.0 [kJ];
+    let overall_eff: f64 = delivered / total_in_j;
+
+    // Account for final mechanical work delivered to vehicle inertia / aero drag
+    dissipate(wheel_energy);
+
+    print("Delivered mechanical energy (J):", delivered);
+    print("Overall drivetrain efficiency:", overall_eff);
+}

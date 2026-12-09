@@ -1,0 +1,21 @@
+// Noether v1.0 Standard Library — Electrical Circuits (std::circuits)
+
+fn capacitor_energy(capacitance: F, voltage: V) -> J {
+    return 0.5 * capacitance * voltage * voltage;
+}
+
+fn inductor_energy(inductance: H, current: A) -> J {
+    return 0.5 * inductance * current * current;
+}
+
+fn rc_time_constant(resistance: Ohm, capacitance: F) -> s {
+    return resistance * capacitance;
+}
+
+fn ohms_current(voltage: V, resistance: Ohm) -> A {
+    return voltage / resistance;
+}
+
+fn resistor_power(voltage: V, resistance: Ohm) -> W {
+    return (voltage * voltage) / resistance;
+}

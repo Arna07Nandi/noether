@@ -1,0 +1,24 @@
+{
+  "version": "Noether v1.1.0",
+  "environment": {
+    "platform": "Linux-6.12.105+-x86_64-with-glibc2.36",
+    "python": "3.11.2",
+    "gcc": "gcc (Debian 12.2.0-14+deb12u1) 12.2.0"
+  },
+  "benchmark_1_dc_servo_plant": {
+    "output": "DC Servo final stored energy (J): 0.000761",
+    "jacobian_dim": "4x4",
+    "jacobian_nonzeros": 6,
+    "cse_temps": 2,
+    "native_median_ms": 0.6933,
+    "native_stdev_ms": 0.0482,
+    "native_binary_bytes": 24600,
+    "embedded_freestanding_obj_bytes": 2952
+  },
+  "benchmark_2_checked_div_and_bounds_100k": {
+    "checked_ops": 100000,
+    "output": "1250000.000000",
+    "median_ms": 0.4895,
+    "stdev_ms": 0.0219
+  }
+}

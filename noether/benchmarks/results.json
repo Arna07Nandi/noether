@@ -1,0 +1,97 @@
+{
+  "hardware": {
+    "platform": "Linux-6.12.105+-x86_64-with-glibc2.36",
+    "processor": "x86_64",
+    "python": "3.11.2",
+    "gcc": "gcc (Debian 12.2.0-14+deb12u1) 12.2.0"
+  },
+  "defect_detection": {
+    "total": 10,
+    "noether_caught": 10,
+    "cpp17_raw_double_caught": 0,
+    "python_caught": 0,
+    "details": [
+      {
+        "bug": "1. Unit Addition Mismatch (m + s)",
+        "noether_caught": true,
+        "category": "DimensionMismatchError"
+      },
+      {
+        "bug": "2. Invalid Dimension in sin()",
+        "noether_caught": true,
+        "category": "DimensionError"
+      },
+      {
+        "bug": "3. Coordinate Frame Conflation (World + Camera)",
+        "noether_caught": true,
+        "category": "FrameMismatchError"
+      },
+      {
+        "bug": "4. Invalid Transform Composition (A->C o A->B)",
+        "noether_caught": true,
+        "category": "FrameMismatchError"
+      },
+      {
+        "bug": "5. Transform Applied to Wrong Source Frame",
+        "noether_caught": true,
+        "category": "FrameMismatchError"
+      },
+      {
+        "bug": "6. Silent Energy Leak (Dropped conserved<J>)",
+        "noether_caught": true,
+        "category": "ConservationError"
+      },
+      {
+        "bug": "7. Energy Creation (Duplicate conserved<J>)",
+        "noether_caught": true,
+        "category": "ConservationError"
+      },
+      {
+        "bug": "8. Branch-Asymmetric Conservation Leak",
+        "noether_caught": true,
+        "category": "ConservationError"
+      },
+      {
+        "bug": "9. Non-Power-Conjugate Port (V * m != W)",
+        "noether_caught": true,
+        "category": "PortConjugacyError"
+      },
+      {
+        "bug": "10. ODE Derivative Dimension Error (der m = m/s^2)",
+        "noether_caught": true,
+        "category": "DerivativeDimensionError"
+      }
+    ]
+  },
+  "throughput_1M_steps": {
+    "steps": 1000000,
+    "noether_compile_ms": 71.85,
+    "cpp17_compile_ms": 208.6,
+    "noether_native_ms": 64.79,
+    "cpp17_O2_ms": 64.69,
+    "python_ms": 904.28,
+    "speedup_vs_python": 14.0,
+    "ratio_vs_cpp17": 1.0,
+    "outputs": {
+      "noether": "3.677494",
+      "cpp17": "3.677494",
+      "python": "3.677494"
+    }
+  },
+  "hamiltonian_conservation": {
+    "initial_energy_J": 2.0,
+    "steps": 20000,
+    "dt_s": 0.05,
+    "noether_symplectic_final_J": 1.999379,
+    "noether_symplectic_rel_drift": 0.00031049999999999134,
+    "noether_rk4_final_J": 1.999445,
+    "noether_rk4_rel_drift": 0.0002775000000000416,
+    "naive_euler_exploded": true,
+    "naive_euler_final_J": "5.352e+86"
+  },
+  "sloc_flagship": {
+    "noether": 47,
+    "python": 53,
+    "cpp17": 42
+  }
+}

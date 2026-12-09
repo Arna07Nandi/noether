@@ -1,0 +1,33 @@
+// Noether v0.5 Flagship — Index-1 DAE Constrained Electrical Network (Kirchhoff KCL Node)
+// Models a voltage source V_in driving series R1 into algebraic node `v_node`,
+// shunted by parallel R2 and capacitor C (with small series ESR R_c):
+//   KCL at `v_node`: (v_in - v_node)/R1 == v_node/R2 + (v_node - v_cap)/R_c
+//   Capacitor ODE:   C * d(v_cap)/dt = (v_node - v_cap)/R_c
+
+hybrid ConstrainedRCDivider {
+    param R1: Ohm = 100.0 [Ohm];
+    param R2: Ohm = 100.0 [Ohm];
+    param R_c: Ohm = 50.0 [Ohm];
+    param C_cap: F = 0.001 [F];
+    param v_in: V = 12.0 [V];
+
+    state v_cap: V = 0.0 [V];
+    alg v_node: V = 0.0 [V];
+
+    // Implicit algebraic KCL node equation (statically verified Index-1: det(dG/dv_node) != 0!)
+    eq (v_in - v_node) / R1 == v_node / R2 + (v_node - v_cap) / R_c;
+
+    // Continuous capacitor voltage ODE coupled to algebraic node `v_node`
+    der v_cap = (v_node - v_cap) / (R_c * C_cap);
+
+    // Stored electrostatic energy (J) — steady state: v_cap -> v_in * R2/(R1+R2) = 6.0 V -> E = 0.5*0.001*36 = 0.018 J!
+    energy = 0.5 * C_cap * v_cap * v_cap;
+
+    invariant v_cap >= -0.001 [V];
+    invariant v_cap <= 12.0 [V];
+}
+
+fn main() {
+    let e_final = simulate(ConstrainedRCDivider, 1.0 [s], 1.0 [ms], "rk4");
+    print("Index-1 DAE RC Divider Final Capacitor Energy (J):", e_final);
+}

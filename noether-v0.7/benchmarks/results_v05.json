@@ -1,0 +1,46 @@
+{
+  "hardware": {
+    "platform": "Linux-6.12.105+-x86_64-with-glibc2.36",
+    "gcc": "gcc (Debian 12.2.0-14+deb12u1) 12.2.0"
+  },
+  "fp_precision_gap": {
+    "final_H_joules": {
+      "float32_O2": 1.224168062210083,
+      "float64_O2_ieee": 1.224167204353739,
+      "float64_O2_ffast_math": 1.224167204353739,
+      "long_double_80bit_ref": 1.224167204353738
+    },
+    "abs_err_vs_80bit_ref": {
+      "float32_O2": 8.57856345071184e-07,
+      "float64_O2_ieee": 1.1102230246251565e-15,
+      "float64_O2_ffast_math": 1.1102230246251565e-15,
+      "long_double_80bit_ref": 0.0
+    },
+    "rel_err_vs_80bit_ref": {
+      "float32_O2": 7.007672987972777e-07,
+      "float64_O2_ieee": 9.069210649302317e-16,
+      "float64_O2_ffast_math": 9.069210649302317e-16,
+      "long_double_80bit_ref": 0.0
+    }
+  },
+  "z3_qf_fp_audits": [
+    {
+      "property": "Kinetic Energy Non-Negativity (0.5 * m * v * v >= 0)",
+      "ideal_real": "PROVEN (QF_NRA)",
+      "fp64": "PROVEN (QF_FP)",
+      "elapsed_ms": 723.86
+    },
+    {
+      "property": "Exact split() Conservation: (e*r) + (e*(1-r)) == e",
+      "ideal_real": "PROVEN (QF_NRA)",
+      "fp64": "UNKNOWN",
+      "elapsed_ms": 2070.22
+    }
+  ],
+  "dae_and_embedded_hil": {
+    "dae_status": "RESOLVED_CLOSED_FORM",
+    "dae_analysis_ms": 149.93,
+    "hil_freestanding_c_lines": 108,
+    "hil_freestanding_obj_bytes": 3824
+  }
+}
