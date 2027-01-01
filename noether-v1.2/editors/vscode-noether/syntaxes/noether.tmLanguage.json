@@ -1,0 +1,16 @@
+{
+  "scopeName": "source.noether",
+  "name": "Noether",
+  "patterns": [
+    { "name": "comment.line.double-slash.noether", "match": "//.*$" },
+    { "name": "comment.block.noether", "begin": "/\\*", "end": "\\*/" },
+    { "name": "string.quoted.double.noether", "begin": "\"", "end": "\"", "patterns": [{ "name": "constant.character.escape.noether", "match": "\\\\." }] },
+    { "name": "keyword.control.noether", "match": "\\b(if|else|while|for|in|return|import|tick|every|invariant|simulate)\\b" },
+    { "name": "keyword.declaration.noether", "match": "\\b(fn|let|mut|struct|frame|port|effort|flow|hybrid|param|state|input|der|energy)\\b" },
+    { "name": "storage.type.physical.noether", "match": "\\b(Quantity|Vec3|Transform|conserved|Result|f64|i64|bool|str|void)\\b" },
+    { "name": "support.function.builtin.noether", "match": "\\b(source|split|merge|dissipate|measure|vec3|transform|apply|compose|dot|norm|sin|cos|tan|sqrt|abs|min|max|clamp|Ok|Err|is_ok|unwrap|unwrap_or|print)\\b" },
+    { "name": "constant.language.noether", "match": "\\b(true|false)\\b" },
+    { "name": "constant.numeric.noether", "match": "\\b[0-9]+(\\.[0-9]+)?([eE][+-]?[0-9]+)?\\b" },
+    { "name": "entity.name.unit.noether", "match": "\\[[A-Za-z0-9_*/^\\s@]+\\]" }
+  ]
+}

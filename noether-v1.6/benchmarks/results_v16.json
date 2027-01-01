@@ -1,0 +1,52 @@
+{
+  "noether_version": "1.6.0",
+  "method": "in-process clock_gettime(CLOCK_MONOTONIC), freestanding -O2 -ffreestanding -Wall -Wextra -Werror, Analytical CSE Jacobian Radau IIA",
+  "platform": "Linux-6.12.105+-x86_64-with-glibc2.36",
+  "python_version": "3.11.2",
+  "hil_benchmarks": [
+    {
+      "example": "v11_dc_servo_plant.nth",
+      "hybrid": "DCServo",
+      "precision": "fp64",
+      "dt_s": 0.0002,
+      "steps_per_run": 20000,
+      "embedded_obj_bytes": 12432,
+      "euler_ns_per_step": 16.64,
+      "rk4_ns_per_step": 73.13,
+      "radau_analytical_cse_ns_per_step": 362.87
+    },
+    {
+      "example": "v11_dc_servo_plant.nth",
+      "hybrid": "DCServo",
+      "precision": "fp32",
+      "dt_s": 0.0002,
+      "steps_per_run": 20000,
+      "embedded_obj_bytes": 12352,
+      "euler_ns_per_step": 19.52,
+      "rk4_ns_per_step": 80.93,
+      "radau_analytical_cse_ns_per_step": 111.84
+    },
+    {
+      "example": "v13_embedded_hil_stiff_plant.nth",
+      "hybrid": "StiffThermalDamper",
+      "precision": "fp64",
+      "dt_s": 0.001,
+      "steps_per_run": 20000,
+      "embedded_obj_bytes": 7520,
+      "euler_ns_per_step": 11.86,
+      "rk4_ns_per_step": 43.22,
+      "radau_analytical_cse_ns_per_step": 100.35
+    },
+    {
+      "example": "v13_embedded_hil_stiff_plant.nth",
+      "hybrid": "StiffThermalDamper",
+      "precision": "fp32",
+      "dt_s": 0.001,
+      "steps_per_run": 20000,
+      "embedded_obj_bytes": 7288,
+      "euler_ns_per_step": 11.23,
+      "rk4_ns_per_step": 40.05,
+      "radau_analytical_cse_ns_per_step": 98.57
+    }
+  ]
+}

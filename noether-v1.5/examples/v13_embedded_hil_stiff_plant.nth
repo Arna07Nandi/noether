@@ -1,0 +1,26 @@
+// Noether v1.3.0 Flagship Example — Stiff Coupled Plant for Freestanding Embedded HIL + Exportable SMT-LIB2 Proofs
+
+hybrid StiffThermalDamper {
+    param m: Quantity<kg> = 1.0 [kg];
+    param k: Quantity<N/m> = 4.0 [N/m];
+    param c_fast: Quantity<N*s/m> = 200.0 [N*s/m];
+
+    state x: Quantity<m> = 1.0 [m];
+    state v: Quantity<m/s> = 0.0 [m/s];
+    input f_ext: Quantity<N> = 0.0 [N];
+
+    energy = 0.5 * m * v * v + 0.5 * k * x * x;
+
+    assume m > 0.0 [kg] && k > 0.0 [N/m] && c_fast >= 0.0 [N*s/m];
+    prove passive;
+    prove energy >= 0.0 [J];
+    invariant x >= -5.0 [m] && x <= 5.0 [m];
+
+    der x = v;
+    der v = (f_ext - c_fast * v - k * x) / m;
+}
+
+fn main() {
+    let e_end: f64 = simulate(StiffThermalDamper, 0.5 [s], 0.02 [s], "radau");
+    print("StiffThermalDamper final energy (J):", e_end);
+}

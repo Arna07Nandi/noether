@@ -1,0 +1,17 @@
+// 03 — Dimensionally-Typed Functions
+fn stopping_distance(v0: m/s, decel: m/s^2) -> m {
+    return (v0 * v0) / (2.0 * decel);
+}
+
+fn aerodynamic_drag(rho: kg/m^3, v: m/s, cd: f64, area: m^2) -> N {
+    return 0.5 * rho * v * v * cd * area;
+}
+
+fn main() {
+    let d: m = stopping_distance(30.0 [m/s], 7.5 [m/s^2]);
+    let drag: N = aerodynamic_drag(1.225 [kg/m^3], 30.0 [m/s], 0.28, 2.2 [m^2]);
+    let drag_power: W = drag * 30.0 [m/s];
+    print("Stopping distance (m):", d);
+    print("Aero drag force (N):", drag);
+    print("Aero drag power (W):", drag_power);
+}

@@ -1,0 +1,330 @@
+\documentclass[10pt,a4paper]{article}
+
+\usepackage[a4paper,margin=22mm]{geometry}
+\usepackage{lmodern}
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric,fit}
+\usepackage{microtype}
+\usepackage{hyperref}
+
+\definecolor{primary}{RGB}{24, 72, 128}
+\definecolor{accent}{RGB}{170, 56, 40}
+\definecolor{codebg}{RGB}{247, 249, 252}
+\definecolor{rulegray}{RGB}{210, 218, 226}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=primary,
+  citecolor=primary,
+  urlcolor=primary,
+  pdftitle={Noether: A Formally Defensible Cyber-Physical Programming Language with Physical-Contract Typing, Symbolic DAE Lowering, and Hardened Zero-Cost C99 Compilation},
+  pdfauthor={Arna Nandi}
+}
+
+\setlength{\parskip}{6pt plus 2pt minus 1pt}
+\setlength{\parindent}{0pt}
+
+\newtheorem{definition}{Definition}
+\newtheorem{theorem}{Theorem}
+
+\newcommand{\takeaway}[2]{%
+  \vspace{6pt}\noindent\colorbox{primary!7}{%
+    \parbox{\dimexpr\linewidth-2\fboxsep\relax}{%
+      \vspace{3pt}\textbf{\color{primary}#1:}\hspace{0.5em}#2\vspace{3pt}%
+    }%
+  }\vspace{6pt}%
+}
+
+\lstdefinelanguage{Noether}{
+  keywords={import,frame,port,effort,flow,struct,fn,let,mut,if,else,while,for,in,return,true,false,hybrid,param,state,input,der,energy,tick,every,invariant,conserved,Quantity,Vec3,Transform,Quat,Result,balance,prove,passive,on,assume,guarantee,component,expose,system,part,connect,injects_energy,constraint,alg,eq,simulate},
+  sensitive=true,
+  comment=[l]{//},
+  morecomment=[s]{/*}{*/},
+  string=[b]"
+}
+
+\lstset{
+  language=Noether,
+  basicstyle=\ttfamily\footnotesize,
+  keywordstyle=\color{primary}\bfseries,
+  commentstyle=\color{gray}\itshape,
+  stringstyle=\color{accent},
+  backgroundcolor=\color{codebg},
+  frame=single,
+  rulecolor=\color{rulegray},
+  breaklines=true,
+  columns=fullflexible,
+  keepspaces=true,
+  aboveskip=6pt,
+  belowskip=6pt
+}
+
+\title{\vspace{-1.2em}\textbf{\Large Noether: A Formally Defensible Cyber-Physical Programming Language with Physical-Contract Typing, Symbolic DAE Lowering, and Hardened Zero-Cost C99 Compilation}}
+\author{Arna Nandi\\
+\small Independent Systems \& Programming Languages Research\\
+\small \texttt{https://github.com/Arna07Nandi/noether}}
+\date{December 2026 \quad (Compiler Release v1.2.0)}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Cyber-physical systems (CPS)---including robotic manipulators, electromechanical servo drives, power electronics, and hardware-in-the-loop (HIL) embedded controllers---require simultaneous guarantees across physical units, 3D rigid-body coordinate frames, energy conservation, differential-algebraic equation (DAE) solvability, and deterministic native execution. Existing toolchains fragment these obligations across separate modeling environments, untyped C firmware, and external verification tools, allowing dimensional errors, frame mismatches, parasitic energy creation, and C99 undefined behavior to reach deployment. We present \textbf{Noether} (v0.1--v1.2.0), a statically typed, ahead-of-time compiled CPS programming language whose compiler integrates: (1) an 8-base rational SI dimensional type system ($\mathbb{Q}^8$) with parametric dimensional generics and compile-time fixed-size physical arrays; (2) $\mathrm{SO}(3)/\mathrm{SE}(3)$ coordinate-frame typing; (3) linear conservation ownership and compositional port-Hamiltonian contracts; (4) Pantelides Index-3 DAE structural reduction with tunable Baumgarte stabilization, damped Armijo backtracking Newton solvers, and SymPy Common Subexpression Elimination (CSE) analytical Jacobians feeding L-stable Radau IIA integrators; (5) an explicit four-tier Verification Boundary Certificate combining static checks with Z3 SMT (\texttt{QF\_NRA} and \texttt{QF\_FP}); and (6) a hardened, scalarized (SROA) ISO C99 backend plus a freestanding \texttt{no\_std} embedded HIL target with sticky fault latching. Across 12 versioned compiler releases (386 Python modules), all 645 cumulative automated tests pass (91/91 in v1.2.0), all 66 target builds (22 examples across native SROA, \texttt{--no-scalarize}, and \texttt{-ffreestanding} embedded HIL) compile cleanly under \texttt{gcc -std=c99 -O2 -Wall -Wextra -Werror} with zero warnings, all 64-bit integer overflow cases pass GCC UndefinedBehaviorSanitizer (\texttt{-fsanitize=undefined}) cleanly, and in-process \texttt{clock\_gettime(CLOCK\_MONOTONIC)} benchmarks execute a complete 4-state electromechanical DC servo plant with 1~kHz PI control in \textbf{0.0995~$\pm$~0.0046~ms} (99.5~$\mu$s) with bit-exact interpreter parity.
+\end{abstract}
+
+\section{Introduction}
+
+Safety-critical cyber-physical software sits at the intersection of continuous physical dynamics and discrete digital control. Historically, defects at this boundary have caused catastrophic failures: unit mismatches (such as the Mars Climate Orbiter thrust-impulse error), coordinate-frame sign inversions between sensor and world frames, numerical blow-up from explicit integration of stiff electromechanical modes, silent energy creation in discrete reset laws, and undefined behavior in hand-written C99 firmware.
+
+Mainstream engineering workflows split these concerns across disconnected tools: continuous dynamics are prototyped in Simulink or Modelica, formal safety proofs are manually re-encoded in theorem provers such as KeYmaera~X~\cite{platzer2018}, and real-time firmware is hand-translated into C99 where physical types are erased to bare \texttt{double}. Any manual translation step invalidates the correspondence between the verified physical model and the compiled binary.
+
+\textbf{Noether} closes this gap by treating physical laws as first-class static types and compiler passes inside a single ahead-of-time (AOT) toolchain. All physical annotations (dimensions, coordinate frames, linear conservation tokens, and port-Hamiltonian contracts) are verified at compile time and completely erased into a physics-free intermediate representation (NIR) before lowering to scalarized ISO C99 or freestanding bare-metal HIL C99.
+
+\takeaway{Core Contributions (Noether v0.1--v1.2.0)}{%
+(i) Unified static verification of $\mathbb{Q}^8$ rational SI dimensions, $\mathrm{SO}(3)/\mathrm{SE}(3)$ frames, linear conservation ownership, and compositional port-Hamiltonian passivity;
+(ii) Compile-time Pantelides Index-3 DAE reduction, SymPy CSE analytical Jacobians ($2.23\times$ smaller C99 code), and L-stable adaptive Radau IIA integration;
+(iii) Transparent four-tier Verification Boundary Certificates separating static proofs, Z3 SMT (\texttt{QF\_NRA}/\texttt{QF\_FP}) proofs, runtime monitors, and explicit assumptions;
+(iv) Adversarially hardened C99 and freestanding embedded HIL lowering achieving 66/66 zero-warning \texttt{-Werror} builds, zero UBSan errors, sticky HIL fault latching, and sub-100~$\mu$s in-process electromechanical plant execution.}
+
+\section{Language Design and Formal Physical-Contract Type System}
+
+Noether's static semantics enforce four orthogonal physical invariants prior to code generation.
+
+\subsection{Eight-Base Rational Dimensional Algebra (\texorpdfstring{$\mathbb{Q}^8$}{Q\textasciicircum 8})}
+
+Every scalar physical value carries a dimensional exponent vector $\mathbf{d} \in \mathbb{Q}^8$ over the seven SI base dimensions extended with plane angle:
+\begin{equation}
+  \mathbf{d} = (d_{\mathrm{kg}},\, d_{\mathrm{m}},\, d_{\mathrm{s}},\, d_{\mathrm{A}},\, d_{\mathrm{K}},\, d_{\mathrm{mol}},\, d_{\mathrm{cd}},\, d_{\mathrm{rad}}) \in \mathbb{Q}^8.
+\end{equation}
+Tracking $\mathrm{rad}$ explicitly prevents subtle rotational-mechanics bugs in which torque ($\mathrm{N \cdot m / rad}$) is conflated with energy ($\mathrm{J} = \mathrm{N \cdot m}$), or rotational inertia ($\mathrm{kg \cdot m^2 / rad^2}$) is conflated with translational inertia. Rational exponents (e.g., $\mathrm{m}^{1/2}$ from \texttt{sqrt(Quantity<m>)}) are represented with exact reduced fractions. Addition and subtraction require $\mathbf{d}_1 = \mathbf{d}_2$, multiplication adds exponent vectors ($\mathbf{d}_1 + \mathbf{d}_2$), division subtracts ($\mathbf{d}_1 - \mathbf{d}_2$), and unit conversions (e.g., \texttt{[km]} to \texttt{[m]}, \texttt{[rpm]} to \texttt{[rad/s]}) fold into compile-time constant multipliers in NIR.
+
+Noether supports parametric dimensional generics (e.g., \texttt{fn euler\_step<D>(x: Quantity<D>, dx: Quantity<D/s>, dt: Quantity<s>)}), generic physical structs (\texttt{struct Phase1D<D>}), and compile-time fixed-size physical arrays \texttt{[T; N]} that enforce exact length matching (\texttt{ArrayLengthError}), static constant bounds checking (\texttt{IndexBoundsError}), and exact-capacity stack structs \texttt{NthArr\_f64\_N} in C99.
+
+\subsection{\texorpdfstring{$\mathrm{SO}(3)/\mathrm{SE}(3)$}{SO(3)/SE(3)} Coordinate-Frame Safety}
+
+Spatial vectors carry both a physical dimension and a nominal coordinate frame tag: $\mathrm{Vec3}\langle \mathbf{d} \rangle @ F$. Rigid transformations carry typed source and target frames: $\mathrm{Transform}\langle A \to B \rangle$, parameterized internally by a 3D translation and a normalized unit quaternion $\mathrm{Quat}$. The typechecker enforces:
+\begin{equation}
+  \frac{\Gamma \vdash \mathbf{v}_1 : \mathrm{Vec3}\langle \mathbf{d} \rangle @ F \quad \Gamma \vdash \mathbf{v}_2 : \mathrm{Vec3}\langle \mathbf{d} \rangle @ F}{\Gamma \vdash \mathbf{v}_1 \pm \mathbf{v}_2 : \mathrm{Vec3}\langle \mathbf{d} \rangle @ F}, \qquad
+  \frac{\Gamma \vdash T_{BC} : \mathrm{Transform}\langle B \to C \rangle \quad \Gamma \vdash T_{AB} : \mathrm{Transform}\langle A \to B \rangle}{\Gamma \vdash \mathrm{compose}(T_{BC}, T_{AB}) : \mathrm{Transform}\langle A \to C \rangle}.
+\end{equation}
+Any cross-frame vector addition or mismatched transform composition is rejected at compile time with \texttt{FrameMismatchError}.
+
+\subsection{Linear Conservation Ownership and Port-Hamiltonian Composition}
+
+Inspired by Noether's theorem~\cite{noether1918} and substructural linear type theory, Noether introduces \texttt{conserved Quantity<D>} values that must be consumed \emph{exactly once} along every control-flow path (including early \texttt{return} statements and \texttt{if}/\texttt{else} branches). Conserved resources may only be created via \texttt{source()}, partitioned via \texttt{split(q, ratio)}, combined via \texttt{merge(a, b)}, or accounted for via \texttt{dissipate(q)}. Dropping or duplicating a conserved quantity triggers \texttt{ConservationError}.
+
+For coupled multi-domain systems, Noether provides port-Hamiltonian \texttt{component} and \texttt{system} declarations~\cite{vanderschaft2014}. Each physical \texttt{port} declares conjugate \texttt{effort} $e$ and \texttt{flow} $f$ types whose product is verified statically to have power dimension ($\mathrm{W} = \mathrm{kg \cdot m^2 \cdot s^{-3}}$). Composing passive components across compatible ports preserves system-level passivity unless an explicit \texttt{injects\_energy} annotation is declared and logged.
+
+\section{Symbolic DAE Lowering, CSE Jacobians, and Formal Verification}
+
+Figure~\ref{fig:arch} summarizes the complete Noether v1.2.0 compilation and verification pipeline from \texttt{.nth} source to hardened C99 and freestanding embedded HIL targets.
+
+\begin{figure}[!htbp]
+\centering
+\begin{tikzpicture}[
+  node distance=6mm and 7mm,
+  box/.style={rectangle, draw=primary, fill=primary!6, rounded corners=2pt, minimum height=9mm, align=center, font=\footnotesize\bfseries, inner sep=4pt},
+  sub/.style={rectangle, draw=accent!80, fill=accent!6, rounded corners=2pt, minimum height=8mm, align=center, font=\scriptsize, inner sep=3.5pt},
+  outbox/.style={rectangle, draw=primary!80!black, fill=codebg, rounded corners=2pt, minimum height=8.5mm, align=center, font=\footnotesize, inner sep=4pt},
+  arr/.style={-{Latex[length=2.2mm]}, thick, color=primary!85}
+]
+  \node[box] (front) {Lexer \& Parser\\[-1pt]{\scriptsize \texttt{MAX\_EXPR\_DEPTH=256}, f64/i64 bounds}};
+  \node[box, right=of front] (tc) {Physical Typechecker\\[-1pt]{\scriptsize $\mathbb{Q}^8$, $\mathrm{SO}(3)$, Linear, Ports}};
+  \node[box, right=of tc] (sym) {Symbolic \& SMT Engine\\[-1pt]{\scriptsize Pantelides, CSE Jac, Z3}};
+
+  \node[sub, below=8mm of sym] (cert) {Verification Certificate\\[-1pt]{\scriptsize Static / SMT / Runtime / Assumed}};
+  \node[box, below=8mm of tc] (nir) {Physics-Erased NIR\\[-1pt]{\scriptsize Monomorphized, Unit-Scaled}};
+
+  \node[outbox, below left=8mm and -6mm of nir] (interp) {Reference Interpreter\\[-1pt]{\scriptsize C99 \texttt{i64} trunc, depth $\le 1000$}};
+  \node[outbox, below=8mm of nir] (c99) {Hardened C99 SROA\\[-1pt]{\scriptsize \texttt{-Wall -Wextra -Werror}, UBSan=0}};
+  \node[outbox, below right=8mm and -6mm of nir] (hil) {Embedded HIL C99\\[-1pt]{\scriptsize \texttt{-ffreestanding}, Sticky Faults}};
+
+  \draw[arr] (front) -- (tc);
+  \draw[arr] (tc) -- (sym);
+  \draw[arr] (sym) -- (cert);
+  \draw[arr] (tc) -- (nir);
+  \draw[arr] (sym.south west) -- (nir.north east);
+  \draw[arr] (nir) -- (interp);
+  \draw[arr] (nir) -- (c99);
+  \draw[arr] (nir) -- (hil);
+\end{tikzpicture}
+\caption{End-to-end Noether v1.2.0 compiler, symbolic/SMT verification, and hardened code generation architecture.}
+\label{fig:arch}
+\end{figure}
+
+\subsection{Pantelides Index-3 DAE Reduction and Tunable Baumgarte Stabilization}
+
+Hybrid blocks support algebraic variables (\texttt{alg}) and implicit constraints (\texttt{constraint}, \texttt{eq}). At compile time, Noether constructs the incidence graph of differential and algebraic equations and applies Pantelides structural index reduction~\cite{pantelides1988}. For high-index holonomic constraints $g(\mathbf{q}) = 0$ (such as a Cartesian pendulum $x^2 + y^2 - L^2 = 0$, index 3), the compiler differentiates the constraint twice symbolically using SymPy, applies per-hybrid tunable Baumgarte stabilization~\cite{baumgarte1972}:
+\begin{equation}
+  \ddot{g}(\mathbf{q}) + 2\alpha\,\dot{g}(\mathbf{q}) + \alpha^2 g(\mathbf{q}) = 0,
+\end{equation}
+and solves linearly for the Lagrange multiplier $\lambda$. When an explicit integrator (\texttt{rk4}, \texttt{rk45}) is selected on a Baumgarte-stabilized DAE, the compiler checks the stability threshold $\alpha \Delta t > 0.5$ and emits a diagnostic warning recommending smaller $\Delta t$ or L-stable \texttt{radau}. For nonlinear Index-1 DAEs that lack a closed-form algebraic solution (e.g., Shockley exponential diode loops), Noether emits a runtime damped Armijo backtracking Newton-Raphson solver with partial-pivoting Gaussian elimination.
+
+\subsection{SymPy CSE Analytical Jacobians and L-Stable Adaptive Radau IIA}
+
+Implicit integration of stiff CPS dynamics requires evaluating the state Jacobian $J = \partial \mathbf{f} / \partial \mathbf{x}$ inside every Newton iteration. Rather than relying solely on $O(n)$ finite-difference perturbations, Noether differentiates the hybrid right-hand side symbolically at compile time, applies SymPy Common Subexpression Elimination (\texttt{sp.cse}), and lowers integer powers ($u^2, u^3, u^4$) via a custom \texttt{\_FastC99Printer} to inline multiplications (avoiding libm \texttt{pow()} overhead).
+
+For ultra-stiff regimes ($\lambda \Delta t \ll -1$), Noether implements the 2-stage, 3rd-order L-stable Radau~IIA method~\cite{hairer1996} (\texttt{"radau"}) and its adaptive step-size variant (\texttt{"radau\_adaptive"}) using an L-damped error filter:
+\begin{equation}
+  \left(I - h J^{(2)}\right) \mathbf{e} = h\left(-\tfrac{1}{2}\mathbf{f}_0 + \tfrac{3}{4}\mathbf{f}_1 - \tfrac{1}{4}\mathbf{f}_2\right),
+\end{equation}
+paired with degree-2 Radau collocation zero-crossing bisection for guarded hybrid events (such as inelastic impacts).
+
+\subsection{Explicit Four-Tier Verification Boundary Certificate}
+
+To prevent overclaiming formal guarantees, \texttt{noether verify} emits a structured boundary certificate partitioning every property into four disjoint tiers:
+\begin{enumerate}
+  \item \textbf{Proven Statically:} $\mathbb{Q}^8$ dimensional consistency, $\mathrm{SO}(3)/\mathrm{SE}(3)$ frame safety, linear conservation ownership, port-Hamiltonian conjugacy, Pantelides DAE index reduction, and integrator structural compatibility (e.g., rejecting symplectic integrators on damped or odd-state systems).
+  \item \textbf{Proven via Z3 SMT~\cite{demoura2008}:} Polynomial autonomous passivity ($\dot{H} \le 0$), energy positivity ($H \ge 0$), differential barrier certificates, and discrete reset non-expansiveness ($H^+ \le H^-$) in \texttt{QF\_NRA}, plus IEEE-754 \texttt{binary64} rounding-error audits in \texttt{QF\_FP}. Transcendental goals that fall outside decidable polynomial fragments are explicitly marked \emph{unsupported} and never promoted to proven.
+  \item \textbf{Monitored at Runtime:} Hybrid \texttt{invariant} predicates, discrete power-balance residual checks ($|\Delta H/\Delta t - (P_{\mathrm{in}} - P_{\mathrm{out}} - P_{\mathrm{loss}})| \le \epsilon$), and checked arithmetic/bounds guards.
+  \item \textbf{Assumed:} External sensor inputs, physical parameter fidelity, and unmodeled dynamics.
+\end{enumerate}
+
+\section{Hardened ISO C99 SROA and Freestanding Embedded HIL Lowering}
+
+Noether's default backend performs Scalar Replacement of Aggregates (SROA): hybrid \texttt{param}s hoist to \texttt{const double}, \texttt{state}s and \texttt{input}s live in register-resident scalar locals, and monomorphized generics emit as \texttt{static inline} C99 functions.
+
+\subsection{Adversarial Hardening and Zero-UB Semantics (v1.1--v1.2.0)}
+
+External adversarial testing of v1.0 and v1.1 (mutation fuzzing, differential random arithmetic testing, GCC UBSan, and \texttt{-Wall -Wextra -Werror} audits) identified 16 total defects (4 in v1.0, 12 in v1.1), all of which are permanently closed in v1.2.0:
+\begin{itemize}
+  \item \textbf{Exact \texttt{i64} Parity \& Zero UBSan:} Signed 64-bit integer division and modulo use ISO C99 truncation toward zero in both interpreter and native C99 ($q = \operatorname{trunc}(a/b),\, r = a - q b$). All six C99 helpers (\texttt{nth\_add\_i64}, \texttt{nth\_sub\_i64}, \texttt{nth\_mul\_i64}, \texttt{nth\_neg\_i64}, \texttt{nth\_div\_i64}, \texttt{nth\_mod\_i64}) perform pre-operation bounds checks against \texttt{INT64\_MAX}/\texttt{INT64\_MIN} before executing signed arithmetic, raising \texttt{IntegerOverflowError} with zero undefined behavior under \texttt{-fsanitize=undefined -fno-sanitize-recover=all}.
+  \item \textbf{Domain, Configuration, and Depth Guards:} \texttt{sqrt(x)} ($x < 0$) and \texttt{exp(x)} overflow trap cleanly with \texttt{MathDomainError}; non-finite float literals (\texttt{1.0e309}) fail at lex time with \texttt{FloatOverflowError}; \texttt{simulate()} rejects $\Delta t \le 0$ or $\mathrm{duration} < 0$ both statically and dynamically (\texttt{SimulationConfigError}); parser nesting is capped at \texttt{MAX\_EXPR\_DEPTH = 256} (\texttt{SyntaxError}) while iterative additive parsing handles 500-term expressions cleanly; user recursion is bounded at \texttt{MAX\_CALL\_DEPTH = 1000} (\texttt{StackOverflowError}) in both interpreter and native C99.
+  \item \textbf{Module Namespacing \& Hybrid \texttt{let}:} Imported modules are isolated under qualified paths (e.g., \texttt{physics::kinetic\_energy} vs.\ \texttt{std::mechanics::kinetic\_energy}), rejecting ambiguous unqualified calls (\texttt{AmbiguousCallError}) and duplicate local definitions (\texttt{DuplicateDefinitionError}). Derived \texttt{let} bindings inside \texttt{hybrid} blocks desugar cleanly into ordered \texttt{param} declarations.
+\end{itemize}
+
+\subsection{Fault-Latching Bare-Metal Embedded HIL (\texttt{--target embedded})}
+
+The freestanding embedded target emits pure C99 with zero \texttt{stdio.h}, zero \texttt{malloc}, and zero \texttt{exit()}, compiling cleanly under \texttt{gcc -std=c99 -O2 -ffreestanding -Wall -Wextra -Werror -c}. To prevent silent fault masking on hardware-in-the-loop microcontrollers, v1.2.0 introduces a sticky 9-state \texttt{NthHilStatus} fault code inside every plant struct \texttt{NthHil\_<System>}: \texttt{NTH\_HIL\_OK} (0), \texttt{INVARIANT\_ERR} (1), \texttt{BALANCE\_ERR} (2), \texttt{DIV\_ZERO\_ERR} (3), \texttt{OOB\_ERR} (4), \texttt{MATH\_DOMAIN\_ERR} (5), \texttt{INT\_OVERFLOW\_ERR} (6), \texttt{STACK\_OVERFLOW\_ERR} (7), and \texttt{CONFIG\_ERR} (8). Any runtime fault during \texttt{nth\_hil\_<System>\_step()} latches into \texttt{c->fault\_code}, aborts the state update before corrupting registers, and persists across subsequent step calls until explicit re-initialization via \texttt{nth\_hil\_<System>\_init()}.
+
+\section{Empirical Evaluation and Reproducible Benchmarks}
+
+All experiments were conducted on \texttt{Linux-6.12.105+-x86\_64} (glibc~2.36, Python~3.11.2, GCC~12.2.0, SymPy~1.13.3, Z3~5.5.0). Every prior release folder (\texttt{noether/} through \texttt{noether-v1.1/}) was preserved untouched alongside \texttt{noether-v1.2/} to enable longitudinal regression auditing.
+
+\subsection{Cumulative Multi-Version Regression Audit (v0.1--v1.2.0)}
+
+Table~\ref{tab:versions} summarizes the verified test progression across all 12 releases. Every Python module compiles with zero syntax errors, and all 645 cumulative tests pass without exception.
+
+\begin{table}[!htbp]
+\centering
+\caption{Cumulative regression and syntax audit across all 12 preserved Noether compiler releases (v0.1--v1.2.0).}
+\label{tab:versions}
+\begin{tabularx}{\linewidth}{llrrX}
+\toprule
+\textbf{Version} & \textbf{Folder} & \textbf{.py Files} & \textbf{Tests} & \textbf{Key Capabilities Introduced} \\
+\midrule
+v0.1 & \texttt{noether/} & 15 & 14/14 & $\mathbb{Q}^8$ SI units, basic frames, linear conservation, RK4/symplectic, C99 \\
+v0.2 & \texttt{noether-v0.2/} & 21 & 25/25 & Symbolic Lie derivatives, $\mathrm{SO}(3)$ quaternions, implicit midpoint, LSP \\
+v0.3 & \texttt{noether-v0.3/} & 24 & 33/33 & Dimensional generics, Z3 \texttt{QF\_NRA} passivity/barriers, guarded events \\
+v0.4 & \texttt{noether-v0.4/} & 26 & 41/41 & Compositional port-Hamiltonian systems, Z3 reset checks, zero-crossing \\
+v0.5 & \texttt{noether-v0.5/} & 30 & 47/47 & Index-1 DAEs, Z3 \texttt{QF\_FP} binary64 audit, freestanding embedded HIL \\
+v0.6 & \texttt{noether-v0.6/} & 32 & 52/52 & Pantelides Index-3 DAE reduction, generic structs, adaptive \texttt{rk45} \\
+v0.7 & \texttt{noether-v0.7/} & 34 & 57/57 & Nonlinear Index-1 Newton DAE, Baumgarte stabilization, native lists \\
+v0.8 & \texttt{noether-v0.8/} & 36 & 63/63 & L-stable Radau IIA, damped Armijo Newton, fixed arrays \texttt{[T; N]} \\
+v0.9 & \texttt{noether-v0.9/} & 39 & 68/68 & Analytical SymPy Jacobians, \texttt{radau\_adaptive}, Radau event bisection \\
+v1.0 & \texttt{noether-v1.0/} & 41 & 73/73 & SymPy CSE Jacobians, verified \texttt{std::*} libraries, unified CLI \\
+v1.1 & \texttt{noether-v1.1/} & 43 & 81/81 & Checked div/OOB, module namespacing, hybrid \texttt{let}, DC servo flagship \\
+v1.2 & \texttt{noether-v1.2/} & 45 & 91/91 & UBSan-free \texttt{i64} parity, sticky HIL faults, 66/66 \texttt{-Werror}, monotonic bench \\
+\midrule
+\textbf{Total} & \textbf{12 releases} & \textbf{386} & \textbf{645/645} & \textbf{0 syntax errors; 100\% passing} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Stiff Integration, CSE Analytical Jacobians, and Zero-Cost Abstractions}
+
+Table~\ref{tab:solvers} reports verified solver and compiler-optimization measurements from \texttt{results\_v08.json}, \texttt{results\_v09.json}, and \texttt{results\_v10.json}. On an ultra-stiff RC mode ($\lambda \Delta t = -100$), \texttt{radau} damps parasitic energy to \textbf{0.000000~J} (0.0\% error), whereas A-stable \texttt{implicit\_midpoint} retains 44.92\% parasitic oscillation and explicit \texttt{rk4} diverges to $5.63 \times 10^{129}$~J. SymPy CSE extracts 19 shared temporaries on the 4-state Cartesian pendulum DAE, shrinking generated Jacobian C99 code by \textbf{2.23$\times$} (1,278 to 572 chars) while maintaining a \textbf{1.34$\times$} speedup over finite-difference Jacobians. Importing verified \texttt{std::mechanics} and \texttt{std::circuits} functions incurs \textbf{0~bytes} of binary overhead (16,008~B vs.\ 16,008~B), and fixed-size arrays \texttt{[N/m; 3]} reduce stack allocation by \textbf{16.25$\times$} (32~B vs.\ 520~B).
+
+\begin{table}[!htbp]
+\centering
+\caption{Verified solver stability, analytical CSE Jacobian optimization, and zero-cost abstraction benchmarks (v0.8--v1.0).}
+\label{tab:solvers}
+{\footnotesize
+\begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash}p{3.4cm} >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}p{3.1cm} >{\raggedright\arraybackslash}p{3.5cm}}
+\toprule
+\textbf{Benchmark} & \textbf{Configuration / Metric} & \textbf{Baseline} & \textbf{Noether Result} \\
+\midrule
+Ultra-stiff RC ($\lambda \Delta t = -100$) & Parasitic energy: \texttt{rk4} / \texttt{implicit\_midpoint} vs.\ \texttt{radau} & $5.63\times 10^{129}$~J / 44.92\% & \textbf{0.000000~J (0.0\%)} \\
+4-state Pendulum DAE (5,000 steps) & Analytical CSE Jacobian (19 temps) vs.\ FD (\texttt{radau}) & 7.349~ms; 1,278 chars & \textbf{5.480~ms (1.34$\times$); 572 chars (2.23$\times$)} \\
+Two-timescale stiff RC & Accepted / rejected steps: \texttt{rk45} vs.\ \texttt{radau\_adaptive} & 3,078 / 140 (0.94~ms) & \textbf{603 / 3 (0.59~ms)} \\
+Stdlib zero-cost abstraction & Native ELF binary size (\texttt{std::*} vs.\ inlined) & 16,008~B & \textbf{16,008~B (0~B overhead)} \\
+Fixed-size array \texttt{[N/m; 3]} & Stack struct footprint vs.\ dynamic list \texttt{[N/m]} & 520~B & \textbf{32~B (16.25$\times$ smaller)} \\
+\bottomrule
+\end{tabularx}}
+\end{table}
+
+\subsection{In-Process Monotonic Benchmarking and Hardening Matrix (v1.2.0)}
+
+Earlier benchmark scripts timed native binaries via Python \texttt{subprocess.run()}, which conflated OS process-spawn overhead ($\sim 0.6$~ms) with actual simulation compute time. In v1.2.0, \texttt{benchmarks/run\_v12\_benchmarks.py} embeds \texttt{clock\_gettime(CLOCK\_MONOTONIC)} directly inside compiled C99 harnesses (20 warmups + 200 timed iterations for hybrid plants; $10^7$ iterations for checked operator microbenchmarks).
+
+\begin{table}[!htbp]
+\centering
+\caption{Noether v1.2.0 in-process \texttt{clock\_gettime(CLOCK\_MONOTONIC)} benchmarks and strict hardening verification.}
+\label{tab:v12}
+{\footnotesize
+\begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash}p{3.4cm} >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}p{3.1cm} >{\raggedright\arraybackslash}p{3.4cm}}
+\toprule
+\textbf{Benchmark / Audit Gate} & \textbf{Workload / Scope} & \textbf{Measurement} & \textbf{Footprint / Status} \\
+\midrule
+\texttt{DCServo} (\texttt{v11\_dc\_servo\_plant}) & 0.5~s @ 0.2~ms (2,500 RK4 steps, 4 states, 1~kHz PI, 3 invariants; 200 runs) & \textbf{0.0995 $\pm$ 0.0046~ms} (p50 0.0975, p95 0.1084) & Native 24,600~B; HIL \texttt{.o} 3,496~B \\
+Checked \texttt{i64} add (\texttt{nth\_add\_i64}) & $10^7$ in-process ops (UBSan-free bounds check) & \textbf{0.602~ns/op} & Inlined (\texttt{static inline}) \\
+Checked \texttt{f64} div + OOB check & $10^7$ in-process ops (\texttt{nth\_div\_f64} + \texttt{nth\_bounds\_check}) & \textbf{2.383~ns/op} & Inlined (\texttt{static inline}) \\
+\midrule
+Strict \texttt{-Wall -Wextra -Werror} & 22 examples $\times$ 3 targets (SROA, \texttt{--no-scalarize}, \texttt{-ffreestanding} HIL) & \textbf{66 / 66 PASS} & 0 warnings, 0 errors \\
+Interpreter vs.\ Native parity & All 22 examples + 38 signed \texttt{i64} differential fuzz cases & \textbf{100\% bit-exact} & 0 divergences \\
+UBSan (\texttt{-fsanitize=undefined}) & All 6 signed \texttt{i64} overflow edge cases & \textbf{6 / 6 clean trap} & 0 UBSan runtime errors \\
+\bottomrule
+\end{tabularx}}
+\end{table}
+
+Removing process-startup noise reveals that the complete 4-state electromechanical \texttt{DCServo} simulation executes in \textbf{99.5~$\mu$s} per run (matching the interpreter's \texttt{0.000761~J} final stored energy bit-for-bit), while full UBSan-safe integer overflow protection costs only \textbf{0.602~ns/op}.
+
+\section{Related Work and Current Limitations}
+
+Compile-time dimensional analysis has been explored in F\# units of measure~\cite{kennedy1994} and Rust's \texttt{uom} crate, but neither integrates hybrid ODE/DAE lowering, coordinate-frame $\mathrm{SE}(3)$ verification, or linear energy conservation. Modelica and Julia ModelingToolkit provide Pantelides DAE reduction and symbolic Jacobians, but do not enforce static frame typing, linear conservation ownership, or SMT-checked hybrid reset passivity, nor do they emit freestanding fault-latching C99 HIL artifacts. Deductive hybrid theorem provers such as KeYmaera~X~\cite{platzer2018} offer deeper interactive proof power than Noether's automated Z3 pass, but operate separately from an executable AOT compiler.
+
+\textbf{Current Limitations (Roadmap for v1.3.0):}
+\begin{enumerate}
+  \item \emph{Embedded HIL Integrator:} While the native C99 backend supports RK4, symplectic St\"ormer-Verlet, implicit midpoint, RK45, Radau~IIA, and adaptive Radau, the freestanding \texttt{--target embedded} backend currently lowers plant stepping to explicit Euler and emits a single \texttt{.c} file without a companion \texttt{.h} header.
+  \item \emph{Package Management:} Multi-file imports currently resolve relative to the source file and \texttt{stdlib/}; a declarative \texttt{noether.toml} manifest and explicit \texttt{pub} visibility modifiers are planned for v1.3.0.
+  \item \emph{Non-Polynomial SMT Obligations:} Z3 \texttt{QF\_NRA} proofs are restricted to polynomial dynamics and rational invariants; transcendental dynamics (e.g., trigonometric pendulum energy) are honestly reported as unsupported by SMT and delegated to runtime monitoring.
+\end{enumerate}
+
+\section{Conclusion}
+
+Noether demonstrates that physical-contract typing, symbolic DAE/Jacobian compilation, explicit SMT verification boundaries, and hardened zero-cost C99 execution can coexist inside a single, self-contained CPS compiler. Through 12 iteratively audited releases culminating in v1.2.0 (645/645 cumulative tests, 66/66 zero-warning \texttt{-Werror} builds, zero UBSan errors, sticky embedded HIL fault latching, and 99.5~$\mu$s electromechanical simulation), Noether establishes a rigorous foundation for formally defensible cyber-physical software.
+
+\begin{thebibliography}{9}
+
+\bibitem{noether1918}
+E.~Noether, ``Invariante Variationsprobleme,'' \emph{Nachrichten von der Gesellschaft der Wissenschaften zu G\"ottingen, Mathematisch-Physikalische Klasse}, pp.~235--257, 1918.
+
+\bibitem{baumgarte1972}
+J.~Baumgarte, ``Stabilization of constraints and integrals of motion in dynamical systems,'' \emph{Computer Methods in Applied Mechanics and Engineering}, vol.~1, no.~1, pp.~1--16, 1972.
+
+\bibitem{pantelides1988}
+C.~C.~Pantelides, ``The consistent initialization of differential-algebraic systems,'' \emph{SIAM Journal on Scientific and Statistical Computing}, vol.~9, no.~2, pp.~213--231, 1988.
+
+\bibitem{kennedy1994}
+A.~Kennedy, ``Dimension types,'' in \emph{Proceedings of the 5th European Symposium on Programming (ESOP)}, LNCS vol.~788, pp.~348--362, Springer, 1994.
+
+\bibitem{hairer1996}
+E.~Hairer and G.~Wanner, \emph{Solving Ordinary Differential Equations II: Stiff and Differential-Algebraic Problems}, 2nd~ed., Springer-Verlag, 1996.
+
+\bibitem{demoura2008}
+L.~de~Moura and N.~Bj{\o}rner, ``Z3: An efficient SMT solver,'' in \emph{Tools and Algorithms for the Construction and Analysis of Systems (TACAS)}, LNCS vol.~4963, pp.~337--340, Springer, 2008.
+
+\bibitem{vanderschaft2014}
+A.~van~der~Schaft and D.~Jeltsema, ``Port-Hamiltonian systems theory: An introductory overview,'' \emph{Foundations and Trends in Systems and Control}, vol.~1, no.~2--3, pp.~173--378, 2014.
+
+\bibitem{platzer2018}
+A.~Platzer, \emph{Logical Foundations of Cyber-Physical Systems}, Springer, 2018.
+
+\end{thebibliography}
+
+\end{document}

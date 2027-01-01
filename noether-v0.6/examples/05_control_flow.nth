@@ -1,0 +1,20 @@
+// 05 — Control Flow: Discrete Thermal Heating Ramp with Safety Cutoff
+fn main() {
+    let mut temp: K = 293.15 [K];
+    let ambient: K = 293.15 [K];
+    let heater_power: W = 120.0 [W];
+    let heat_capacity: J/K = 450.0 [J/K];
+    let dt: s = 1.0 [s];
+    let mut steps: i64 = 0;
+
+    for i in 0..20 {
+        if temp < 305.0 [K] {
+            let dE: J = heater_power * dt;
+            temp = temp + dE / heat_capacity;
+            steps = steps + 1;
+        }
+    }
+    print("Final temperature (K):", temp);
+    print("Delta T above ambient (K):", temp - ambient);
+    print("Active heating steps:", steps);
+}

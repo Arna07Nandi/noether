@@ -1,0 +1,110 @@
+// Phase 8 — FLAGSHIP AUTONOMOUS ROBOTIC MANIPULATOR (Noether v0.2)
+// Integrates ALL 11 requirements in one verified, zero-overhead native-compiled program:
+//  1. Mechanical rigid-body arm dynamics (theta, omega, gravity, viscous damping)
+//  2. Electrical DC motor armature dynamics (R, L, back-EMF Ke, torque constant Kt)
+//  3. Coupled motor torque (Kt * i_arm) & angular velocity (omega)
+//  4. Full 3D SO(3) quaternion coordinate-frame transformations (World -> Base -> Link1 -> EndEffector)
+//  5. Multi-link 3D joint kinematics
+//  6. Port-Hamiltonian power-conjugate ports (Electrical & Rotational)
+//  7. Strict linear battery energy accounting (`conserved<J>`) + Symbolic Lie-derivative `balance power` proof!
+//  8. Discrete 200 Hz PID/PD voltage feedback controller (`tick every 5 ms`)
+//  9. Continuous electromechanical ODE simulation
+// 10. Discrete control events
+// 11. Runtime physical safety invariants & power-balance residual monitoring
+
+import physics;
+import frames;
+
+frame Link1;
+
+hybrid AutonomousManipulator {
+    // Electrical motor parameters (Port-Hamiltonian reciprocity: Kt == Ke = 0.25)
+    param R: Ohm = 1.5 [Ohm];
+    param L: H = 0.01 [H];
+    param Kt: N*m/A = 0.25 [N*m/A];
+    param Ke: V*s/rad = 0.25 [V*s/rad];
+
+    // Mechanical arm parameters
+    param mass: kg = 1.2 [kg];
+    param length: m = 0.45 [m];
+    param gravity: m/s^2 = 9.80665 [m/s^2];
+    param inertia: kg*m^2 = 0.243 [kg*m^2];
+    param b_damp: N*m*s/rad = 0.08 [N*m*s/rad];
+    param theta_ref: rad = 45.0 [deg];
+
+    // Coupled electromechanical continuous states
+    state i_arm: A = 0.0 [A];
+    state theta: rad = 0.0 [rad];
+    state omega: rad/s = 0.0 [rad/s];
+
+    // Discrete control voltage & integral error
+    input v_bus: V = 0.0 [V];
+    input err_int: rad*s = 0.0 [rad*s];
+
+    // Continuous ODEs (statically checked: dim(der x) == dim(x) / s)
+    der i_arm = (v_bus - R * i_arm - Ke * omega) / L;
+    der theta = omega;
+    der omega = (Kt * i_arm - b_damp * omega - mass * gravity * length * sin(theta)) * 1.0 [rad] / inertia;
+
+    // Total Electromechanical Hamiltonian H = E_magnetic + E_kinetic + E_potential (checked == J!)
+    energy = 0.5 * L * i_arm * i_arm
+           + 0.5 * inertia * (omega * omega) / (1.0 [rad^2])
+           + mass * gravity * length * (1.0 - cos(theta));
+
+    // PHASE 2 SYMBOLIC LIE-DERIVATIVE CONSERVATION CONTRACT:
+    // Compiler algebraically proves dH/dt == v_bus*i_arm - (R*i_arm^2 + b_damp*omega^2) identically!
+    balance power {
+        in:   v_bus * i_arm,
+        out:  0.0 [W],
+        loss: R * i_arm * i_arm + (b_damp * omega) * omega,
+        tol:  0.5 [W]
+    }
+
+    // 200 Hz discrete digital PID controller (runs every 5 ms)
+    tick every 5.0 [ms] {
+        let err: rad = theta_ref - theta;
+        err_int = clamp(err_int + err * 0.005 [s], -0.5 [rad*s], 0.5 [rad*s]);
+        let v_cmd: V = err * 36.0 [V/rad] + err_int * 12.0 [V/(rad*s)] - omega * 3.5 [V*s/rad];
+        v_bus = clamp(v_cmd, -48.0 [V], 48.0 [V]);
+    }
+
+    // Hard runtime physical safety invariants
+    invariant abs(i_arm) < 35.0 [A];
+    invariant abs(theta) < 120.0 [deg];
+    invariant abs(omega) < 20.0 [rad/s];
+}
+
+fn main() {
+    // 1. Run coupled electromechanical hybrid simulation (2.0 s @ 0.2 ms RK4)
+    let final_h_j = simulate(AutonomousManipulator, 2.0 [s], 0.2 [ms], "rk4");
+
+    // 2. Full 3D SO(3) Quaternion Kinematic Chain: EndEffector -> Link1 -> Base -> World
+    let q_pitch: Quat = quat_axis_angle(0.0, 1.0, 0.0, 45.0 [deg]);
+    let q_yaw: Quat   = quat_axis_angle(0.0, 0.0, 1.0, 30.0 [deg]);
+    let q_base: Quat  = quat_mul(q_yaw, q_pitch);
+
+    let tf_ee_to_l1: Transform<EndEffector -> Link1> =
+        transform3d(EndEffector, Link1, 0.45 [m], 0.0 [m], 0.0 [m], quat_axis_angle(1.0, 0.0, 0.0, 0.0 [rad]));
+    let tf_l1_to_base: Transform<Link1 -> Base> =
+        transform3d(Link1, Base, 0.0 [m], 0.0 [m], 0.25 [m], q_base);
+    let tf_base_to_world: Transform<Base -> World> =
+        transform3d(Base, World, 1.0 [m], 0.5 [m], 0.0 [m], quat_axis_angle(0.0, 0.0, 1.0, 0.0 [rad]));
+
+    let tf_ee_to_world: Transform<EndEffector -> World> =
+        compose(tf_base_to_world, compose(tf_l1_to_base, tf_ee_to_l1));
+
+    let gripper_tip: Vec3<m, EndEffector> = vec3(0.10, 0.0, 0.0) [m @ EndEffector];
+    let tip_world: Vec3<m, World> = apply(tf_ee_to_world, gripper_tip);
+
+    // 3. Strict linear battery energy accounting (conserved<J>)
+    let battery: conserved<J> = source(250.0 [J]);
+    let (mech_and_bus, inverter_heat) = split(battery, 0.94);
+    let bus_j: J = measure(mech_and_bus);
+    let heat_j: J = measure(inverter_heat);
+    dissipate(mech_and_bus);
+    dissipate(inverter_heat);
+
+    print("Flagship Manipulator Final Hamiltonian (J):", final_h_j);
+    print("3D SO(3) End-Effector World Pose (m):", tip_world);
+    print("Linear Battery Audit -> Bus (J):", bus_j, "| Inverter Heat (J):", heat_j);
+}

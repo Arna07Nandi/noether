@@ -1,0 +1,53 @@
+// Noether v0.6 Flagship — Index-3 Cartesian Planar Pendulum + Generic Structs + Adaptive RK45
+// A pendulum in Cartesian (x, y) coordinates with rigid rod constraint x^2 + y^2 == L^2
+// is a classic Index-3 Differential-Algebraic Equation (DAE)!
+// Noether v0.6's Pantelides engine automatically differentiates the constraint twice along
+// the ODE flow (x^2+y^2-L^2 -> x*vx+y*vy -> vx^2+vy^2+x*ax+y*ay) to solve for the
+// constraint multiplier `lam` in closed form and lower to scalarized C99!
+
+frame World;
+
+struct Phase1D<D> {
+    pos: Quantity<D>,
+    vel: Quantity<D/s>
+}
+
+fn step_phase<D>(p: Phase1D<D>, dt: s) -> Quantity<D> {
+    return p.pos + p.vel * dt;
+}
+
+hybrid CartesianPendulum {
+    param L: m = 1.0 [m];
+    param g: m/s^2 = 9.81 [m/s^2];
+    param m_bob: kg = 1.0 [kg];
+
+    // Initialized horizontally at (1, 0) with zero velocity -> exact E0 = m*g*L = 9.81 J
+    state x: m = 1.0 [m];
+    state y: m = 0.0 [m];
+    state vx: m/s = 0.0 [m/s];
+    state vy: m/s = 0.0 [m/s];
+
+    // Algebraic Lagrange multiplier (tension / (m * L) in 1/s^2)
+    alg lam: 1/s^2 = 0.0 [1/s^2];
+
+    // Index-3 Holonomic Rod Constraint (contains NO `lam` directly!)
+    eq x * x + y * y == L * L;
+
+    der x = vx;
+    der y = vy;
+    der vx = -lam * x;
+    der vy = -lam * y - g;
+
+    // Potential energy relative to lowest point y = -L: V = m*g*(y + L)
+    energy = 0.5 * m_bob * (vx * vx + vy * vy) + m_bob * g * (y + L);
+
+    invariant abs(x * x + y * y - L * L) < 0.01 [m^2];
+}
+
+fn main() {
+    let e_rk45 = simulate(CartesianPendulum, 2.0 [s], 0.01 [s], "rk45");
+    let ph: Phase1D<m> = Phase1D { pos: 1.0 [m], vel: 2.5 [m/s] };
+    let next_x: m = step_phase(ph, 0.4 [s]);
+    print("Index-3 Cartesian Pendulum Final Energy (J):", e_rk45);
+    print("Generic Phase1D<m> step (m):", next_x);
+}

@@ -1,0 +1,85 @@
+{
+  "version": "Noether v0.9",
+  "environment": {
+    "platform": "Linux-6.12.105+-x86_64-with-glibc2.36",
+    "python": "3.11.2",
+    "gcc": "gcc (Debian 12.2.0-14+deb12u1) 12.2.0"
+  },
+  "benchmark_1_analytical_vs_fd_jacobian": {
+    "radau": {
+      "steps": 5000,
+      "jacobian_dim": "4x4",
+      "jacobian_nonzeros": 10,
+      "sympy_synth_ms": 473.31,
+      "analytical_median_ms": 5.4429,
+      "analytical_stdev_ms": 0.5937,
+      "analytical_energy_J": 9.803048,
+      "fd_median_ms": 7.3844,
+      "fd_stdev_ms": 0.104,
+      "fd_energy_J": 9.803048,
+      "speedup_x": 1.36
+    },
+    "implicit_midpoint": {
+      "steps": 5000,
+      "jacobian_dim": "4x4",
+      "jacobian_nonzeros": 10,
+      "sympy_synth_ms": 380.21,
+      "analytical_median_ms": 1.9631,
+      "analytical_stdev_ms": 0.0391,
+      "analytical_energy_J": 9.577493,
+      "fd_median_ms": 2.3267,
+      "fd_stdev_ms": 0.0405,
+      "fd_energy_J": 9.577493,
+      "speedup_x": 1.19
+    }
+  },
+  "benchmark_2_stiff_adaptive_radau_vs_rk45": {
+    "exact_energy_J": 6.768117717692996e-11,
+    "radau_adaptive": {
+      "accepted_steps": 603,
+      "rejected_steps": 3,
+      "final_energy_J": 0.0,
+      "abs_error_J": 6.768117717692996e-11,
+      "median_ms": 0.5942,
+      "stdev_ms": 0.0236,
+      "binary_bytes": 16232
+    },
+    "rk45_explicit": {
+      "accepted_steps": 3078,
+      "rejected_steps": 140,
+      "final_energy_J": 0.0,
+      "abs_error_J": 6.768117717692996e-11,
+      "median_ms": 0.9369,
+      "stdev_ms": 0.0273,
+      "binary_bytes": 20328
+    },
+    "radau_fixed_1ms": {
+      "accepted_steps": 1000,
+      "rejected_steps": 0,
+      "final_energy_J": 0.0,
+      "abs_error_J": 6.768117717692996e-11,
+      "median_ms": 0.7721,
+      "stdev_ms": 0.1656,
+      "binary_bytes": 20328
+    }
+  },
+  "benchmark_3_radau_collocation_events": {
+    "exact_energy_J": 6.2784,
+    "radau": {
+      "accepted_steps": 40,
+      "rejected_steps": 0,
+      "final_energy_J": 6.2784,
+      "abs_error_J": 0.0,
+      "median_ms": 0.523,
+      "stdev_ms": 0.034
+    },
+    "radau_adaptive": {
+      "accepted_steps": 8,
+      "rejected_steps": 0,
+      "final_energy_J": 6.2784,
+      "abs_error_J": 0.0,
+      "median_ms": 0.5099,
+      "stdev_ms": 0.0221
+    }
+  }
+}

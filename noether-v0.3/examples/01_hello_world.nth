@@ -1,0 +1,4 @@
+// 01 — Hello World in Noether
+fn main() {
+    print("Hello, Noether! Programs that obey the laws of physics at compile time.");
+}

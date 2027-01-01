@@ -1,0 +1,79 @@
+{
+  "version": "Noether v0.7",
+  "environment": {
+    "platform": "Linux-6.12.105+-x86_64-with-glibc2.36",
+    "python": "3.11.2",
+    "gcc": "gcc (Debian 12.2.0-14+deb12u1) 12.2.0"
+  },
+  "benchmark_1_baumgarte_100s": {
+    "unstabilized_alpha_0": {
+      "alpha": 0.0,
+      "final_energy_J": 9.858448,
+      "energy_err_J": 0.048447999999998714,
+      "manifold_drift_m2": 0.007196,
+      "median_ms": 1.1086,
+      "stdev_ms": 0.036,
+      "binary_bytes": 16120
+    },
+    "baumgarte_alpha_5": {
+      "alpha": 5.0,
+      "final_energy_J": 9.810018,
+      "energy_err_J": 1.799999999896329e-05,
+      "manifold_drift_m2": 0.0,
+      "median_ms": 1.4215,
+      "stdev_ms": 0.1063,
+      "binary_bytes": 16120
+    }
+  },
+  "benchmark_2_nonlinear_newton_dae": {
+    "steps": 10000,
+    "dae_status": "INDEX1_NEWTON",
+    "jacobian_det": "Nonlinear Index-1 DAE verified (det(dG/dz) = cos(v_node)/2 + 1 != 0); lowered to runtime Newton-Raphson solver.",
+    "sympy_analysis_ms": 39.53,
+    "exact_v_node_V": 5.389646974,
+    "exact_energy_J": 0.014522828,
+    "measured_energy_J": 0.014523,
+    "abs_error_J": 1.715085226391272e-07,
+    "median_ms": 1.0044,
+    "stdev_ms": 0.0368,
+    "binary_bytes": 16064
+  },
+  "benchmark_3_rk45_zero_crossing": {
+    "rk45_adaptive_hermite": {
+      "method": "rk45",
+      "dt_s": 0.02,
+      "accepted_steps": 12,
+      "rejected_steps": 0,
+      "final_energy_J": 6.2784,
+      "exact_energy_J": 6.278400000000001,
+      "abs_error_J": 8.881784197001252e-16,
+      "median_ms": 0.6661,
+      "stdev_ms": 0.1475,
+      "binary_bytes": 16160
+    },
+    "rk4_fixed_20ms": {
+      "method": "rk4",
+      "dt_s": 0.02,
+      "accepted_steps": 40,
+      "rejected_steps": 0,
+      "final_energy_J": 6.275382,
+      "exact_energy_J": 6.278400000000001,
+      "abs_error_J": 0.0030180000000017415,
+      "median_ms": 0.4686,
+      "stdev_ms": 0.0325,
+      "binary_bytes": 16016
+    },
+    "rk4_fixed_1ms": {
+      "method": "rk4",
+      "dt_s": 0.001,
+      "accepted_steps": 800,
+      "rejected_steps": 0,
+      "final_energy_J": 6.278392,
+      "exact_energy_J": 6.278400000000001,
+      "abs_error_J": 8.000000001118224e-06,
+      "median_ms": 0.5447,
+      "stdev_ms": 0.0537,
+      "binary_bytes": 16016
+    }
+  }
+}

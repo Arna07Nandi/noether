@@ -1,0 +1,24 @@
+{
+  "version": "1.2.0",
+  "method": "in-process clock_gettime(CLOCK_MONOTONIC)",
+  "platform": "Linux-6.12.105+-x86_64-with-glibc2.36",
+  "python": "3.11.2",
+  "dc_servo_inprocess": {
+    "final_energy_J": 0.000761,
+    "mean_ms": 0.0995,
+    "std_ms": 0.0046,
+    "min_ms": 0.0893,
+    "p50_ms": 0.0975,
+    "p95_ms": 0.1084,
+    "native_bin_bytes": 24600,
+    "embedded_obj_bytes": 3496,
+    "iters": 200
+  },
+  "checked_ops_inprocess": {
+    "iters": 10000000,
+    "checked_i64_add_ns": 0.602,
+    "checked_div_plus_oob_ns": 2.383,
+    "sink_i": 45000000,
+    "sink_f": 115637501.0
+  }
+}

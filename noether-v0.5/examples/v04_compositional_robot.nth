@@ -1,0 +1,153 @@
+// Noether v0.4 Flagship — Compositional Multi-Subsystem Autonomous Electromechanical Robot
+// Demonstrates ALL v0.4 P0 Capabilities in ONE executable program:
+//  1. Four independently developed components (BatteryPack, DCServoMotor, PlanetaryGearbox, RoboticArmLoad)
+//  2. Port-Hamiltonian Dirac interconnection verification (`system AutonomousRobotDrive`)
+//  3. Z3 SMT Assume-Guarantee contract entailment across every connected port
+//  4. Compositional Passivity Certification (all 4 parts passive => composed system passive)
+//  5. Coupled continuous electromechanical dynamics + 200 Hz PID control + runtime load disturbance
+//  6. Continuous zero-crossing bisection localization (`on` over-current trip) + Z3 reset conservation proof
+//  7. Full 3D SO(3) quaternion kinematics + strict linear `conserved<J>` energy accounting
+
+import physics;
+import frames;
+
+frame Link1;
+
+// --- 1. Independently Specified Physical Components ---
+component BatteryPack {
+    expose dc_out: Electrical;
+    guarantee passive;
+    guarantee max_voltage <= 48.0 [V];
+    guarantee max_power   <= 900.0 [W];
+}
+
+component DCServoMotor {
+    expose dc_in: Electrical;
+    expose shaft: Rotational;
+    assume max_voltage <= 60.0 [V];
+    assume max_power   <= 1000.0 [W];
+    guarantee passive;
+    guarantee max_torque <= 12.0 [N*m];
+    guarantee max_power  <= 850.0 [W];
+}
+
+component PlanetaryGearbox {
+    expose in_shaft:  Rotational;
+    expose out_shaft: Rotational;
+    assume max_torque <= 15.0 [N*m];
+    assume max_power  <= 1000.0 [W];
+    guarantee passive;
+    guarantee max_torque <= 45.0 [N*m];
+    guarantee max_power  <= 800.0 [W];
+}
+
+component RoboticArmLoad {
+    expose joint: Rotational;
+    assume max_torque <= 50.0 [N*m];
+    assume max_power  <= 1200.0 [W];
+    guarantee passive;
+}
+
+// --- 2. Compositional System Architecture (Verified Statically via Port-Hamiltonian + Z3 A/G!) ---
+system AutonomousRobotDrive {
+    part bat:   BatteryPack;
+    part motor: DCServoMotor;
+    part gear:  PlanetaryGearbox;
+    part arm:   RoboticArmLoad;
+
+    connect bat.dc_out     <-> motor.dc_in;
+    connect motor.shaft    <-> gear.in_shaft;
+    connect gear.out_shaft <-> arm.joint;
+}
+
+// --- 3. Coupled Continuous-Discrete Plant + Disturbance + Continuous Zero-Crossing Protection ---
+fn clamp_sym<D>(val: Quantity<D>, limit: Quantity<D>) -> Quantity<D> {
+    return clamp(val, -limit, limit);
+}
+
+hybrid CoupledRobotDrive {
+    param R: Ohm = 1.5 [Ohm];
+    param L: H = 0.01 [H];
+    param Kt: N*m/A = 0.25 [N*m/A];
+    param Ke: V*s/rad = 0.25 [V*s/rad];
+    param mass: kg = 1.2 [kg];
+    param length: m = 0.45 [m];
+    param gravity: m/s^2 = 9.80665 [m/s^2];
+    param inertia: kg*m^2 = 0.243 [kg*m^2];
+    param b_damp: N*m*s/rad = 0.08 [N*m*s/rad];
+    param theta_ref: rad = 45.0 [deg];
+
+    state i_arm: A = 0.0 [A];
+    state theta: rad = 0.0 [rad];
+    state omega: rad/s = 0.0 [rad/s];
+
+    input v_bus: V = 0.0 [V];
+    input err_int: rad*s = 0.0 [rad*s];
+    input tau_dist: N*m = 0.0 [N*m];
+
+    // Explicit physical domain assumptions for Z3 SMT proofs
+    assume R > 0.0 [Ohm];
+    assume b_damp > 0.0 [N*m*s/rad];
+
+    der i_arm = (v_bus - R * i_arm - Ke * omega) / L;
+    der theta = omega;
+    der omega = (Kt * i_arm - b_damp * omega - mass * gravity * length * sin(theta) + tau_dist) * 1.0 [rad] / inertia;
+
+    energy = 0.5 * L * i_arm * i_arm
+           + 0.5 * inertia * (omega * omega) / (1.0 [rad^2])
+           + mass * gravity * length * (1.0 - cos(theta));
+
+    // Exact Symbolic Lie-Derivative Conservation Proof (including external disturbance power tau_dist * omega!)
+    balance power {
+        in:   v_bus * i_arm + tau_dist * omega,
+        out:  0.0 [W],
+        loss: R * i_arm * i_arm + (b_damp * omega) * omega,
+        tol:  0.5 [W]
+    }
+
+    // 200 Hz PID Controller + Runtime Disturbance Injection at t in [0.8s, 1.0s]
+    tick every 5.0 [ms] {
+        if t >= 0.8 [s] && t <= 1.0 [s] {
+            tau_dist = -1.5 [N*m];
+        } else {
+            tau_dist = 0.0 [N*m];
+        }
+        let err: rad = theta_ref - theta;
+        err_int = clamp_sym(err_int + err * 0.005 [s], 0.5 [rad*s]);
+        let v_cmd: V = err * 36.0 [V/rad] + err_int * 12.0 [V/(rad*s)] - omega * 3.5 [V*s/rad];
+        v_bus = clamp_sym(v_cmd, 48.0 [V]);
+    }
+
+    // Continuous Zero-Crossing Over-Current Breaker (verified non-energy-creating by Z3!)
+    on abs(i_arm) > 30.0 [A] {
+        v_bus = 0.0 [V];
+    }
+
+    // Algebraic safety constraint
+    constraint abs(i_arm) < 35.0 [A];
+    invariant abs(theta) < 120.0 [deg];
+    invariant abs(omega) < 20.0 [rad/s];
+}
+
+fn main() {
+    let final_h = simulate(CoupledRobotDrive, 2.0 [s], 0.2 [ms], "rk4");
+
+    // 3D SO(3) Quaternion Kinematic Chain
+    let q_base: Quat = quat_mul(quat_axis_angle(0.0, 0.0, 1.0, 30.0 [deg]), quat_axis_angle(0.0, 1.0, 0.0, 45.0 [deg]));
+    let tf_all: Transform<EndEffector -> World> = compose(
+        transform3d(Base, World, 1.0 [m], 0.5 [m], 0.0 [m], quat_axis_angle(0.0, 0.0, 1.0, 0.0 [rad])),
+        compose(
+            transform3d(Link1, Base, 0.0 [m], 0.0 [m], 0.25 [m], q_base),
+            transform3d(EndEffector, Link1, 0.45 [m], 0.0 [m], 0.0 [m], quat_axis_angle(1.0, 0.0, 0.0, 0.0 [rad]))
+        )
+    );
+    let tip_world: Vec3<m, World> = apply(tf_all, vec3(0.10, 0.0, 0.0) [m @ EndEffector]);
+
+    let pack: conserved<J> = source(250.0 [J]);
+    let (bus, heat) = split(pack, 0.94);
+    print("Compositional Robot Final Hamiltonian (J):", final_h);
+    print("SO(3) End-Effector World Pose (m):", tip_world);
+    print("Linear Energy Audit -> Bus (J):", measure(bus), "| Heat (J):", measure(heat));
+    dissipate(bus);
+    dissipate(heat);
+}

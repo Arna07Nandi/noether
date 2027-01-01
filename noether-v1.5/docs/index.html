@@ -1,0 +1,1691 @@
+<!DOCTYPE html>
+<html lang="en" class="dark scroll-smooth">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Noether v1.5.0 — Complete Interactive Language Tutorial</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            obsidian: '#060709',
+            surface: '#0C0E13',
+            elevated: '#12151D',
+            titanium: '#E6DDD6',
+            emeraldAccent: '#10B981',
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    :root {
+      --bg-obsidian: #060709;
+      --bg-surface: #0C0E13;
+      --bg-elevated: #12151D;
+      --border-hairline: rgba(255, 255, 255, 0.08);
+      --border-strong: rgba(255, 255, 255, 0.16);
+      --text-primary: #F5F5F7;
+      --text-secondary: #98A0AE;
+      --text-muted: #646C7A;
+      --titanium: #E6DDD6;
+      --emerald: #10B981;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background-color: var(--bg-obsidian);
+      color: var(--text-primary);
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      overflow-x: hidden;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    #bg3d {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      z-index: 0;
+      pointer-events: none;
+    }
+
+    .vignette-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 1;
+      pointer-events: none;
+      background:
+        radial-gradient(circle at 75% 18%, rgba(16, 185, 129, 0.07) 0%, transparent 45%),
+        radial-gradient(circle at 18% 82%, rgba(230, 221, 214, 0.05) 0%, transparent 48%),
+        radial-gradient(ellipse at center, rgba(6, 7, 9, 0.32) 0%, rgba(6, 7, 9, 0.88) 100%);
+    }
+
+    .page-layer {
+      position: relative;
+      z-index: 10;
+    }
+
+    #scrollProgress {
+      position: fixed;
+      top: 0;
+      left: 0;
+      height: 2px;
+      width: 0%;
+      z-index: 60;
+      background: linear-gradient(90deg, #E6DDD6 0%, #10B981 100%);
+      transition: width 0.12s ease-out;
+    }
+
+    .nav-glass {
+      background: rgba(6, 7, 9, 0.78);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border-bottom: 1px solid var(--border-hairline);
+    }
+
+    .surface-card {
+      background: rgba(12, 14, 19, 0.78);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid var(--border-hairline);
+      border-radius: 16px;
+      transition: border-color 0.2s ease, transform 0.2s ease;
+    }
+
+    .surface-card-hover:hover {
+      border-color: var(--border-strong);
+      transform: translateY(-2px);
+    }
+
+    .terminal-box {
+      background: #080A0F;
+      border: 1px solid var(--border-hairline);
+      border-radius: 12px;
+      overflow: hidden;
+    }
+
+    .terminal-header {
+      background: rgba(18, 21, 29, 0.9);
+      border-bottom: 1px solid var(--border-hairline);
+    }
+
+    .btn-primary {
+      background: #F5F5F7;
+      color: #060709;
+      font-weight: 600;
+      border-radius: 9999px;
+      transition: all 0.18s ease;
+    }
+
+    .btn-primary:hover {
+      background: #E6DDD6;
+      transform: translateY(-1px);
+    }
+
+    .btn-secondary {
+      background: rgba(18, 21, 29, 0.85);
+      color: #F5F5F7;
+      border: 1px solid var(--border-strong);
+      font-weight: 500;
+      border-radius: 9999px;
+      transition: all 0.18s ease;
+    }
+
+    .btn-secondary:hover {
+      border-color: rgba(230, 221, 214, 0.45);
+      background: rgba(255, 255, 255, 0.06);
+    }
+
+    .btn-emerald {
+      background: #10B981;
+      color: #04150E;
+      font-weight: 600;
+      border-radius: 9999px;
+      transition: all 0.18s ease;
+    }
+
+    .btn-emerald:hover {
+      background: #34D399;
+      transform: translateY(-1px);
+    }
+
+    .sidebar-link {
+      border: 1px solid transparent;
+      transition: all 0.16s ease;
+    }
+
+    .sidebar-link:hover {
+      background: rgba(255, 255, 255, 0.04);
+      border-color: var(--border-hairline);
+    }
+
+    .sidebar-link.active {
+      background: rgba(16, 185, 129, 0.1);
+      border-color: rgba(16, 185, 129, 0.35);
+      color: #F5F5F7;
+    }
+
+    .code-pre {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.82rem;
+      line-height: 1.65;
+      color: #E2E8F0;
+      overflow-x: auto;
+      margin: 0;
+      padding: 1rem 1.15rem;
+    }
+
+    /* Custom subtle scrollbars */
+    ::-webkit-scrollbar {
+      width: 7px;
+      height: 7px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #060709;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(255, 255, 255, 0.14);
+      border-radius: 999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: rgba(255, 255, 255, 0.25);
+    }
+
+    input[type="range"] {
+      accent-color: #10B981;
+    }
+  </style>
+</head>
+<body class="min-h-screen selection:bg-emerald-500/30 selection:text-emerald-200">
+  <div id="scrollProgress"></div>
+  <canvas id="bg3d" aria-hidden="true"></canvas>
+  <div class="vignette-overlay" aria-hidden="true"></div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="fixed bottom-5 right-5 z-50 pointer-events-none opacity-0 translate-y-2 transition-all duration-200">
+    <div class="px-4 py-2.5 rounded-xl bg-[#12151D] border border-emerald-500/40 text-sm text-[#F5F5F7] shadow-2xl flex items-center gap-2">
+      <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+      <span id="toastText">Copied to clipboard</span>
+    </div>
+  </div>
+
+  <!-- Mobile Sidebar Backdrop -->
+  <div id="mobileBackdrop" class="fixed inset-0 bg-black/70 z-40 hidden lg:hidden" onclick="toggleMobileSidebar(false)"></div>
+
+  <div class="page-layer min-h-screen flex flex-col">
+    <!-- Top Floating Glass Navigation -->
+    <header class="nav-glass sticky top-0 z-30">
+      <div class="max-w-[1440px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+        <div class="flex items-center gap-3">
+          <button type="button" onclick="toggleMobileSidebar(true)" class="lg:hidden p-2 rounded-lg border border-white/10 text-[#98A0AE] hover:text-white hover:border-white/25" aria-label="Open chapter menu">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16"/></svg>
+          </button>
+          <button type="button" onclick="navigateTo('home')" class="flex items-center gap-2.5 text-left group">
+            <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-[#E6DDD6]/20 to-[#10B981]/20 border border-white/15 flex items-center justify-center font-mono text-xs font-semibold text-[#E6DDD6] group-hover:border-emerald-400/50 transition-colors">
+              Nθ
+            </div>
+            <div>
+              <div class="flex items-center gap-2">
+                <span class="font-semibold tracking-tight text-sm sm:text-base text-[#F5F5F7]">NOETHER</span>
+                <span class="font-mono text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">v1.5.0</span>
+              </div>
+              <p class="text-[11px] text-[#646C7A] hidden sm:block leading-none mt-0.5">Physical-Contract Language &amp; HIL Tutorial</p>
+            </div>
+          </button>
+        </div>
+
+        <nav class="hidden md:flex items-center gap-1.5 text-xs font-medium">
+          <button type="button" onclick="navigateTo('home')" class="px-3 py-1.5 rounded-full text-[#98A0AE] hover:text-white hover:bg-white/5 transition-colors">Overview</button>
+          <button type="button" onclick="navigateTo('ch02')" class="px-3 py-1.5 rounded-full text-[#98A0AE] hover:text-white hover:bg-white/5 transition-colors">Unit Lab</button>
+          <button type="button" onclick="navigateTo('ch05')" class="px-3 py-1.5 rounded-full text-[#98A0AE] hover:text-white hover:bg-white/5 transition-colors">Radau Simulator</button>
+          <button type="button" onclick="navigateTo('ch08')" class="px-3 py-1.5 rounded-full text-[#98A0AE] hover:text-white hover:bg-white/5 transition-colors">HIL Benchmarks</button>
+        </nav>
+
+        <div class="flex items-center gap-3">
+          <div class="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-full bg-[#0C0E13] border border-white/10">
+            <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+            <span id="navProgressLabel" class="font-mono text-xs text-[#E6DDD6]">0 / 8 Complete</span>
+          </div>
+          <button type="button" onclick="navigateTo('ch01')" class="btn-primary text-xs px-3.5 py-2">
+            Start Ch 01
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Shell: Sidebar + Chapter Viewport -->
+    <div class="max-w-[1440px] w-full mx-auto flex-1 flex items-start">
+      <!-- Persistent Chapter Sidebar -->
+      <aside id="chapterSidebar" class="fixed lg:sticky top-16 left-0 z-40 lg:z-20 w-72 shrink-0 h-[calc(100vh-4rem)] bg-[#060709]/95 lg:bg-transparent backdrop-blur-xl lg:backdrop-blur-none border-r border-white/[0.08] flex flex-col transform -translate-x-full lg:translate-x-0 transition-transform duration-200">
+        <div class="p-4 border-b border-white/[0.08]">
+          <div class="flex items-center justify-between mb-2.5 lg:hidden">
+            <span class="font-mono text-xs uppercase tracking-widest text-[#98A0AE]">Curriculum</span>
+            <button type="button" onclick="toggleMobileSidebar(false)" class="text-[#98A0AE] hover:text-white p-1" aria-label="Close menu">✕</button>
+          </div>
+          <div class="relative">
+            <input
+              id="chapterSearch"
+              type="text"
+              placeholder="Filter chapters or topics..."
+              oninput="renderSidebar()"
+              class="w-full bg-[#0C0E13] border border-white/10 rounded-xl pl-9 pr-3 py-2 text-xs text-[#F5F5F7] placeholder-[#646C7A] focus:outline-none focus:border-emerald-500/50"
+            />
+            <svg class="w-4 h-4 text-[#646C7A] absolute left-3 top-2.5 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M17 11a6 6 0 11-12 0 6 6 0 0112 0z"/></svg>
+          </div>
+        </div>
+
+        <div id="sidebarList" class="flex-1 overflow-y-auto p-3 space-y-1">
+          <!-- Populated dynamically by JS -->
+        </div>
+
+        <div class="p-4 border-t border-white/[0.08] bg-[#0C0E13]/60">
+          <div class="flex items-center justify-between text-[11px] font-mono mb-1.5">
+            <span class="text-[#98A0AE]">COURSE PROGRESS</span>
+            <span id="sidebarPercent" class="text-emerald-400">0%</span>
+          </div>
+          <div class="w-full h-1.5 rounded-full bg-white/10 overflow-hidden">
+            <div id="sidebarBar" class="h-full rounded-full bg-gradient-to-r from-[#E6DDD6] to-[#10B981] transition-all duration-300" style="width: 0%"></div>
+          </div>
+        </div>
+      </aside>
+
+      <!-- Active Page Content -->
+      <main id="mainContent" class="flex-1 min-w-0 px-4 sm:px-8 lg:px-12 py-8 sm:py-10 max-w-5xl">
+        <!-- Rendered dynamically by JS -->
+      </main>
+    </div>
+
+    <!-- Minimal Footer -->
+    <footer class="border-t border-white/[0.08] py-6 px-4 sm:px-8 text-xs text-[#646C7A]">
+      <div class="max-w-[1440px] mx-auto flex flex-col sm:flex-row items-center justify-between gap-3">
+        <div class="font-mono">NOETHER v1.5.0 // Physical-Contract Typing + Analytical-CSE Radau IIA + FMI 3.0.2</div>
+        <div class="flex items-center gap-4">
+          <span>105/105 v1.5.0 Tests</span>
+          <span>•</span>
+          <span>46/46 Freestanding HIL Builds</span>
+          <span>•</span>
+          <span>Arna07Nandi/noether</span>
+        </div>
+      </div>
+    </footer>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. VERIFIED NOETHER v1.5.0 BENCHMARK DATA (from benchmarks/results_v14.json)
+    // =========================================================================
+    const V14_BENCHMARKS = {
+      DCServo: {
+        name: 'DCServo (v11_dc_servo_plant.nth)',
+        states: 4,
+        dt: '0.0002 s',
+        fp64: { bytes: 12240, euler: 16.86, rk4: 72.64, radau: 344.05, radauV13: 417.49 },
+        fp32: { bytes: 12288, euler: 19.36, rk4: 81.96, radau: 114.36 }
+      },
+      StiffThermalDamper: {
+        name: 'StiffThermalDamper (v13_embedded_hil_stiff_plant.nth)',
+        states: 2,
+        dt: '0.001 s',
+        fp64: { bytes: 7184, euler: 11.78, rk4: 42.75, radau: 97.75, radauV13: 132.21 },
+        fp32: { bytes: 7112, euler: 10.83, rk4: 39.16, radau: 93.54 }
+      }
+    };
+
+    // =========================================================================
+    // 2. CHAPTER DEFINITIONS (8 COMPLETE CHAPTERS + HOME)
+    // =========================================================================
+    const CHAPTERS = [
+      {
+        id: 'ch01',
+        num: '01',
+        title: 'Installation, CLI & First Program',
+        short: 'Setup & CLI',
+        readTime: '6 min',
+        tags: ['cli', 'install', 'setup', 'new', 'check', 'run', 'native', 'gcc', 'python'],
+        summary: 'Install Noether v1.5.0, understand the 6-stage compiler pipeline, and compile your first physically-verified .nth program to native C99.',
+        render: () => `
+          <div class="space-y-8">
+            <div class="surface-card p-6 sm:p-8">
+              <p class="text-[#98A0AE] leading-relaxed mb-5">
+                Noether is a compiled cyber-physical programming language written in Python 3.11+ that lowers verified physical models to zero-cost ISO C99. Every <code class="font-mono text-[#E6DDD6] bg-white/5 px-1.5 py-0.5 rounded">.nth</code> program passes through six deterministic stages before a single machine instruction runs:
+              </p>
+              <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                ${[
+                  ['01 Lex & Parse', 'Recursive-descent AST with explicit unit brackets [m/s] and hybrid blocks.'],
+                  ['02 Physical Typing', '7-tuple SI dimensional inference, SO(3) frame checking, and linear conservation.'],
+                  ['03 Symbolic Diff', 'SymPy differentiates hybrid ODE/DAE states and extracts CSE-factored Jacobians.'],
+                  ['04 Z3 SMT Proofs', 'Proves energy dissipation and invariants in QF_NRA (reals) + QF_FP (IEEE-754).'],
+                  ['05 C99 Lowering', 'Emits scalarized, zero-allocation C99 for host native, freestanding HIL, or FMU.'],
+                  ['06 Native Build', 'Compiles cleanly under gcc -std=c99 -O2 -Wall -Wextra -Werror with 0 warnings.']
+                ].map(([t, d]) => `
+                  <div class="p-4 rounded-xl bg-[#080A0F] border border-white/[0.07]">
+                    <div class="font-mono text-xs text-emerald-400 mb-1.5">${t}</div>
+                    <p class="text-xs text-[#98A0AE] leading-relaxed">${d}</p>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+
+            ${codeBlock('bash', 'Install & Verify Environment', `git clone https://github.com/Arna07Nandi/noether.git
+cd noether/noether-v1.5
+pip install -e .        # installs sympy >= 1.13 and z3-solver >= 4.12
+
+noether version
+# Noether v1.5.0 (Physical-Contract Typing + Analytical-CSE HIL + FMI 3.0.2)
+
+noether test            # runs all 101 v1.5.0 compiler, Z3, and HIL tests`)}
+
+            <div class="surface-card p-6 sm:p-8">
+              <h2 class="text-lg font-semibold text-[#F5F5F7] mb-3">Your First .nth Program</h2>
+              <p class="text-sm text-[#98A0AE] leading-relaxed mb-4">
+                Create a new project scaffold with <code class="font-mono text-[#E6DDD6]">noether new orbital_demo</code> or save the snippet below as <code class="font-mono text-[#E6DDD6]">hello_physics.nth</code>. Notice that physical quantities carry their SI units directly in square brackets, and Noether verifies every equation at compile time.
+              </p>
+              ${codeBlock('noether', 'hello_physics.nth', `fn kinetic_energy(mass: kg, speed: m/s) -> J {
+    return 0.5 * mass * speed * speed;
+}
+
+fn main() {
+    let m: kg = 2.5 [kg];
+    let v: m/s = 12.0 [m/s];
+    let ke: J = kinetic_energy(m, v);
+    print("Kinetic energy (J):", ke);
+}`)}
+            </div>
+
+            ${codeBlock('bash', 'Check, Run Interpreter, and Compile to Native C99', `noether check hello_physics.nth
+# OK: passed all Noether v1.5.0 physical-contract checks.
+
+noether run hello_physics.nth
+# 180.0
+
+noether run --native hello_physics.nth
+# 180.0  (bit-exact parity with C99 -O2 binary)
+
+noether build hello_physics.nth -o hello_bin`)}
+
+            <div class="surface-card p-6">
+              <h3 class="text-sm font-mono uppercase tracking-wider text-[#E6DDD6] mb-3">Core CLI Command Reference</h3>
+              <div class="overflow-x-auto">
+                <table class="w-full text-left text-xs border-collapse">
+                  <thead>
+                    <tr class="border-b border-white/10 text-[#98A0AE] font-mono">
+                      <th class="py-2.5 pr-4">Command</th>
+                      <th class="py-2.5">Purpose</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-white/[0.06] text-[#98A0AE]">
+                    <tr><td class="py-2.5 pr-4 font-mono text-emerald-400">noether check &lt;file&gt;</td><td class="py-2.5">Static dimensional, frame, conservation, and invariant checks.</td></tr>
+                    <tr><td class="py-2.5 pr-4 font-mono text-emerald-400">noether verify &lt;file&gt; [--json] [--emit-smt DIR]</td><td class="py-2.5">Synthesize analytical Jacobians + Z3 QF_NRA &amp; QF_FP proofs.</td></tr>
+                    <tr><td class="py-2.5 pr-4 font-mono text-emerald-400">noether run [--native] &lt;file&gt;</td><td class="py-2.5">Execute via reference interpreter or compiled native C99 binary.</td></tr>
+                    <tr><td class="py-2.5 pr-4 font-mono text-emerald-400">noether build --target embedded [--fp32] &lt;file&gt;</td><td class="py-2.5">Emit freestanding C99 HIL header/source pair (.h + .c).</td></tr>
+                    <tr><td class="py-2.5 pr-4 font-mono text-emerald-400">noether build --target fmu &lt;file&gt;</td><td class="py-2.5">Export FMI 3.0.2 Co-Simulation package (XML + C99 wrapper).</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        `
+      },
+      {
+        id: 'ch02',
+        num: '02',
+        title: 'SI Dimensional Analysis & Units',
+        short: 'SI Dimensions',
+        readTime: '7 min',
+        tags: ['units', 'dimensions', 'si', 'typechecker', 'interactive', 'lab', 'energy', 'force'],
+        summary: 'Zero-overhead compile-time dimensional algebra over the 7 SI base dimensions, plus an interactive unit expression checker.',
+        render: () => `
+          <div class="space-y-8">
+            <div class="surface-card p-6 sm:p-8">
+              <p class="text-[#98A0AE] leading-relaxed mb-4">
+                Every scalar <code class="font-mono text-[#E6DDD6]">f64</code> in Noether carries a static 7-tuple of integer exponents representing the seven SI base dimensions:
+                <span class="font-mono text-[#E6DDD6]">[Mass M, Length L, Time T, Current I, Temp Θ, Amount N, Luminescence J]</span>.
+                Because dimensional metadata is erased completely during C99 lowering, a <code class="font-mono text-[#E6DDD6]">f64 [N*m]</code> compiles to a bare IEEE-754 <code class="font-mono text-[#E6DDD6]">double</code> (or <code class="font-mono text-[#E6DDD6]">float</code> under <code class="font-mono text-[#E6DDD6]">--fp32</code>) with zero runtime cost.
+              </p>
+              <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 font-mono text-xs">
+                ${[
+                  ['Force [N]', 'kg·m·s⁻²'],
+                  ['Energy [J]', 'kg·m²·s⁻²'],
+                  ['Power [W]', 'kg·m²·s⁻³'],
+                  ['Voltage [V]', 'kg·m²·s⁻³·A⁻¹'],
+                  ['Resistance [Ohm]', 'kg·m²·s⁻³·A⁻²'],
+                  ['Inductance [H]', 'kg·m²·s⁻²·A⁻²'],
+                  ['Pressure [Pa]', 'kg·m⁻¹·s⁻²'],
+                  ['Frequency [Hz]', 's⁻¹']
+                ].map(([u, dim]) => `
+                  <div class="p-3 rounded-xl bg-[#080A0F] border border-white/[0.07]">
+                    <div class="text-emerald-400">${u}</div>
+                    <div class="text-[#98A0AE] mt-1">${dim}</div>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+
+            <!-- Interactive Lab 1: Dimensional Expression Checker -->
+            <div class="surface-card p-6 sm:p-8 border-emerald-500/25">
+              <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+                <div>
+                  <span class="font-mono text-[11px] uppercase tracking-widest text-emerald-400">Interactive Lab 01</span>
+                  <h2 class="text-lg font-semibold text-[#F5F5F7]">Compile-Time SI Dimensional Checker</h2>
+                </div>
+                <span class="font-mono text-[11px] px-2.5 py-1 rounded-full bg-white/5 text-[#98A0AE] border border-white/10">7-Tuple SI Algebra</span>
+              </div>
+              <p class="text-xs text-[#98A0AE] mb-5">
+                Combine two physical quantities with <code class="font-mono text-[#E6DDD6]">+</code>, <code class="font-mono text-[#E6DDD6]">-</code>, <code class="font-mono text-[#E6DDD6]">*</code>, or <code class="font-mono text-[#E6DDD6]">/</code> to inspect how Noether's typechecker validates or rejects the expression at compile time.
+              </p>
+
+              <div class="grid grid-cols-1 md:grid-cols-7 gap-3 items-end mb-5">
+                <div class="md:col-span-3">
+                  <label for="dimLhs" class="block font-mono text-[11px] text-[#98A0AE] mb-1.5">LEFT OPERAND</label>
+                  <select id="dimLhs" onchange="updateDimLab()" class="w-full bg-[#080A0F] border border-white/15 rounded-xl px-3 py-2.5 text-sm text-[#F5F5F7] font-mono focus:outline-none focus:border-emerald-500">
+                    <option value="m">distance : f64 [m]</option>
+                    <option value="s">time : f64 [s]</option>
+                    <option value="kg">mass : f64 [kg]</option>
+                    <option value="m/s">velocity : f64 [m/s]</option>
+                    <option value="m/s2">accel : f64 [m/s^2]</option>
+                    <option value="N" selected>force : f64 [N]</option>
+                    <option value="J">energy : f64 [J]</option>
+                    <option value="V">voltage : f64 [V]</option>
+                    <option value="A">current : f64 [A]</option>
+                    <option value="Ohm">resistance : f64 [Ohm]</option>
+                  </select>
+                </div>
+                <div class="md:col-span-1">
+                  <label for="dimOp" class="block font-mono text-[11px] text-[#98A0AE] mb-1.5">OP</label>
+                  <select id="dimOp" onchange="updateDimLab()" class="w-full bg-[#080A0F] border border-white/15 rounded-xl px-3 py-2.5 text-sm text-emerald-400 font-mono text-center focus:outline-none focus:border-emerald-500">
+                    <option value="*">*</option>
+                    <option value="/">/</option>
+                    <option value="+">+</option>
+                    <option value="-">-</option>
+                  </select>
+                </div>
+                <div class="md:col-span-3">
+                  <label for="dimRhs" class="block font-mono text-[11px] text-[#98A0AE] mb-1.5">RIGHT OPERAND</label>
+                  <select id="dimRhs" onchange="updateDimLab()" class="w-full bg-[#080A0F] border border-white/15 rounded-xl px-3 py-2.5 text-sm text-[#F5F5F7] font-mono focus:outline-none focus:border-emerald-500">
+                    <option value="m" selected>distance : f64 [m]</option>
+                    <option value="s">time : f64 [s]</option>
+                    <option value="kg">mass : f64 [kg]</option>
+                    <option value="m/s">velocity : f64 [m/s]</option>
+                    <option value="m/s2">accel : f64 [m/s^2]</option>
+                    <option value="N">force : f64 [N]</option>
+                    <option value="J">energy : f64 [J]</option>
+                    <option value="V">voltage : f64 [V]</option>
+                    <option value="A">current : f64 [A]</option>
+                    <option value="Ohm">resistance : f64 [Ohm]</option>
+                  </select>
+                </div>
+              </div>
+
+              <div id="dimResultBox" class="rounded-xl p-4 bg-[#080A0F] border border-emerald-500/30 font-mono text-xs space-y-2">
+                <!-- Populated by updateDimLab() -->
+              </div>
+            </div>
+
+            ${codeBlock('noether', 'Compile-Time Rejection Example (Caught Before Codegen)', `fn main() {
+    let dist: m = 10.0 [m];
+    let elapsed: s = 2.0 [s];
+    // Compile error: DimensionMismatchError: cannot add [m] and [s]
+    let bad: m = dist + elapsed;
+    print(bad);
+}`)}
+          </div>
+        `
+      },
+      {
+        id: 'ch03',
+        num: '03',
+        title: 'Linear Conservation Ownership',
+        short: 'Conservation',
+        readTime: '6 min',
+        tags: ['conservation', 'linear', 'conserved', 'split', 'dissipate', 'energy', 'ownership'],
+        summary: 'Prevent accidental energy creation or silent loss using affine/linear ownership types: conserved<J>, split(), and dissipate().',
+        render: () => `
+          <div class="space-y-8">
+            <div class="surface-card p-6 sm:p-8">
+              <p class="text-[#98A0AE] leading-relaxed mb-4">
+                In physics simulations, silently dropping an energy packet or double-counting a momentum transfer causes subtle numerical drift that looks plausible until hardware fails. Noether borrows linear type theory to make conserved quantities <strong class="text-[#F5F5F7]">non-copyable and non-droppable</strong>.
+              </p>
+              <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mt-5">
+                <div class="p-4 rounded-xl bg-[#080A0F] border border-white/[0.08]">
+                  <div class="font-mono text-xs text-emerald-400 mb-1.5">conserved&lt;J&gt;</div>
+                  <p class="text-xs text-[#98A0AE] leading-relaxed">Must be consumed exactly once along every control-flow path. Leaving scope unconsumed triggers <code class="font-mono text-red-400">ConservationError</code>.</p>
+                </div>
+                <div class="p-4 rounded-xl bg-[#080A0F] border border-white/[0.08]">
+                  <div class="font-mono text-xs text-emerald-400 mb-1.5">split(e, frac)</div>
+                  <p class="text-xs text-[#98A0AE] leading-relaxed">Consumes one conserved handle and returns two handles whose sum equals the original energy.</p>
+                </div>
+                <div class="p-4 rounded-xl bg-[#080A0F] border border-white/[0.08]">
+                  <div class="font-mono text-xs text-emerald-400 mb-1.5">dissipate(e)</div>
+                  <p class="text-xs text-[#98A0AE] leading-relaxed">Explicitly accounts for irreversible thermal/frictional loss, discharging the linear obligation cleanly.</p>
+                </div>
+              </div>
+            </div>
+
+            ${codeBlock('noether', 'conserved_energy_flow.nth', `fn inverter_stage(e_in: conserved<J>, efficiency: f64) -> conserved<J> {
+    let (e_ac, e_sw_loss) = split(e_in, efficiency);
+    dissipate(e_sw_loss);
+    return e_ac;
+}
+
+fn main() {
+    let battery_draw: conserved<J> = source(500.0 [kJ]);
+    let regen_capture: conserved<J> = source(40.0 [kJ]);
+    let total_input: conserved<J> = merge(battery_draw, regen_capture);
+    let after_inv: conserved<J> = inverter_stage(total_input, 0.96);
+    let delivered: J = measure(after_inv);
+    dissipate(after_inv);
+    print("Delivered energy (J):", delivered);
+}`)}
+
+            <div class="surface-card p-6 border-amber-500/25">
+              <div class="font-mono text-xs text-amber-400 mb-2">BRANCH SYMMETRY RULE</div>
+              <p class="text-sm text-[#98A0AE] leading-relaxed">
+                If a conserved handle is consumed inside an <code class="font-mono text-[#E6DDD6]">if</code> branch, it <strong class="text-[#F5F5F7]">must also be consumed</strong> in the corresponding <code class="font-mono text-[#E6DDD6]">else</code> branch. Noether's static linearity checker rejects asymmetric consumption across branches at compile time so no execution path can leak energy.
+              </p>
+            </div>
+          </div>
+        `
+      },
+      {
+        id: 'ch04',
+        num: '04',
+        title: '3D Coordinate Frames & SO(3) Safety',
+        short: '3D Frames',
+        readTime: '6 min',
+        tags: ['frames', 'vec3', 'so3', 'robotics', 'transform', 'coordinate', 'geometry'],
+        summary: 'Eliminate Mars Climate Orbiter and robotics frame-mixing bugs with strongly-typed frames, Vec3<Frame, Dim>, and explicit transforms.',
+        render: () => `
+          <div class="space-y-8">
+            <div class="surface-card p-6 sm:p-8">
+              <p class="text-[#98A0AE] leading-relaxed mb-4">
+                Robotics, aerospace, and guidance code routinely mixes body-frame accelerations with world-frame velocities. In Noether, coordinate frames are first-class nominal types declared with <code class="font-mono text-[#E6DDD6]">frame</code>. Adding a <code class="font-mono text-[#E6DDD6]">Vec3&lt;World, m&gt;</code> to a <code class="font-mono text-[#E6DDD6]">Vec3&lt;Body, m&gt;</code> is a hard compile error unless transformed through a verified <code class="font-mono text-[#E6DDD6]">Transform&lt;Body, World&gt;</code>.
+              </p>
+            </div>
+
+            ${codeBlock('noether', 'frame_safe_kinematics.nth', `frame World;
+frame RobotBase;
+frame Lidar;
+
+fn main() {
+    let obs_lidar: Vec3<m, Lidar> = vec3(2.0, 0.5, 0.0) [m @ Lidar];
+
+    let tf_l2b: Transform<Lidar -> RobotBase> =
+        transform(Lidar, RobotBase, 0.3 [m], 0.0 [m], 0.4 [m], 0.0 [rad]);
+    let tf_b2w: Transform<RobotBase -> World> =
+        transform(RobotBase, World, 5.0 [m], 2.0 [m], 0.0 [m], 90.0 [deg]);
+
+    let tf_l2w: Transform<Lidar -> World> = compose(tf_b2w, tf_l2b);
+    let obs_world: Vec3<m, World> = apply(tf_l2w, obs_lidar);
+    print("Obstacle in World frame (m):", obs_world);
+}`)}
+
+            <div class="surface-card p-6">
+              <h3 class="text-sm font-mono uppercase tracking-wider text-[#E6DDD6] mb-3">Why Nominal Frame Typing Matters</h3>
+              <ul class="space-y-2.5 text-sm text-[#98A0AE]">
+                <li class="flex gap-2.5"><span class="text-emerald-400 font-mono">01</span><span><strong class="text-[#F5F5F7]">Zero runtime overhead:</strong> Frame tags are erased completely before C99 emission—only three contiguous <code class="font-mono text-[#E6DDD6]">double</code> scalars remain.</span></li>
+                <li class="flex gap-2.5"><span class="text-emerald-400 font-mono">02</span><span><strong class="text-[#F5F5F7]">Composable transforms:</strong> Chaining <code class="font-mono text-[#E6DDD6]">Transform&lt;Sensor, Body&gt;</code> with <code class="font-mono text-[#E6DDD6]">Transform&lt;Body, World&gt;</code> statically produces <code class="font-mono text-[#E6DDD6]">Transform&lt;Sensor, World&gt;</code>.</span></li>
+                <li class="flex gap-2.5"><span class="text-emerald-400 font-mono">03</span><span><strong class="text-[#F5F5F7]">Dimension + Frame together:</strong> A vector enforces both spatial frame identity and SI unit compatibility simultaneously.</span></li>
+              </ul>
+            </div>
+          </div>
+        `
+      },
+      {
+        id: 'ch05',
+        num: '05',
+        title: 'Hybrid ODE/DAE Systems & Integrators',
+        short: 'Hybrid & Radau',
+        readTime: '9 min',
+        tags: ['hybrid', 'ode', 'dae', 'radau', 'rk4', 'euler', 'stiff', 'tick', 'invariant', 'simulator'],
+        summary: 'Author continuous-time ODE/DAE plants with discrete controller ticks, invariants, and test explicit RK4 vs. L-stable Radau IIA live.',
+        render: () => `
+          <div class="space-y-8">
+            <div class="surface-card p-6 sm:p-8">
+              <p class="text-[#98A0AE] leading-relaxed mb-4">
+                A <code class="font-mono text-[#E6DDD6]">hybrid</code> block unifies continuous differential dynamics (<code class="font-mono text-[#E6DDD6]">der x = ...;</code>), discrete periodic control loops (<code class="font-mono text-[#E6DDD6]">tick every 0.001 [s] { ... }</code>), runtime safety guards (<code class="font-mono text-[#E6DDD6]">invariant</code>), and a scalar Lyapunov/energy functional (<code class="font-mono text-[#E6DDD6]">energy</code>) in one declarative unit.
+              </p>
+              <div class="p-4 rounded-xl bg-emerald-500/[0.06] border border-emerald-500/25 text-xs text-[#E6DDD6] font-mono">
+                Syntax Reminder: write <span class="text-emerald-400">der x = expr;</span> (without parentheses), and always include <span class="text-emerald-400">every</span> in <span class="text-emerald-400">tick every 0.001 [s]</span>.
+              </div>
+            </div>
+
+            ${codeBlock('noether', 'stiff_thermal_damper.nth', `hybrid StiffThermalDamper {
+    param m: Quantity<kg> = 1.0 [kg];
+    param k: Quantity<N/m> = 4.0 [N/m];
+    param c_fast: Quantity<N*s/m> = 200.0 [N*s/m];
+
+    state x: Quantity<m> = 1.0 [m];
+    state v: Quantity<m/s> = 0.0 [m/s];
+    input f_ext: Quantity<N> = 0.0 [N];
+
+    energy = 0.5 * m * v * v + 0.5 * k * x * x;
+
+    assume m > 0.0 [kg] && k > 0.0 [N/m] && c_fast >= 0.0 [N*s/m];
+    prove passive;
+    prove energy >= 0.0 [J];
+    invariant x >= -5.0 [m] && x <= 5.0 [m];
+
+    der x = v;
+    der v = (f_ext - c_fast * v - k * x) / m;
+}
+
+fn main() {
+    let e_end: f64 = simulate(StiffThermalDamper, 0.5 [s], 0.02 [s], "radau");
+    print("StiffThermalDamper final energy (J):", e_end);
+}`)}
+
+            <!-- Interactive Lab 2: Live RK4 vs L-Stable Radau IIA Simulator -->
+            <div class="surface-card p-6 sm:p-8 border-emerald-500/25">
+              <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+                <div>
+                  <span class="font-mono text-[11px] uppercase tracking-widest text-emerald-400">Interactive Lab 02</span>
+                  <h2 class="text-lg font-semibold text-[#F5F5F7]">Stiff ODE Stability: Explicit RK4 vs. L-Stable Radau IIA</h2>
+                </div>
+                <span class="font-mono text-[11px] px-2.5 py-1 rounded-full bg-white/5 text-[#98A0AE] border border-white/10">ẋ = −λx, x(0) = 1</span>
+              </div>
+              <p class="text-xs text-[#98A0AE] mb-5">
+                Drag stiffness <span class="font-mono text-[#E6DDD6]">λ</span> or step size <span class="font-mono text-[#E6DDD6]">Δt</span> so that <span class="font-mono text-[#E6DDD6]">λ·Δt &gt; 2.785</span>. Watch Explicit RK4 explode exponentially while Noether's 2-stage L-stable Radau IIA stays rock-solid and damped.
+              </p>
+
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-5 mb-6">
+                <div class="p-4 rounded-xl bg-[#080A0F] border border-white/[0.08]">
+                  <div class="flex justify-between font-mono text-xs mb-2">
+                    <span class="text-[#98A0AE]">Stiffness λ (s⁻¹)</span>
+                    <span id="simLambdaVal" class="text-emerald-400 font-semibold">150 s⁻¹</span>
+                  </div>
+                  <input id="simLambda" type="range" min="10" max="600" step="10" value="150" oninput="updateRadauSim()" class="w-full" />
+                </div>
+                <div class="p-4 rounded-xl bg-[#080A0F] border border-white/[0.08]">
+                  <div class="flex justify-between font-mono text-xs mb-2">
+                    <span class="text-[#98A0AE]">Step Size Δt (s)</span>
+                    <span id="simDtVal" class="text-emerald-400 font-semibold">0.025 s</span>
+                  </div>
+                  <input id="simDt" type="range" min="0.005" max="0.060" step="0.005" value="0.025" oninput="updateRadauSim()" class="w-full" />
+                </div>
+              </div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-5 font-mono text-xs">
+                <div class="p-3.5 rounded-xl bg-[#080A0F] border border-white/[0.08]">
+                  <div class="text-[#646C7A] text-[10px]">STIFFNESS NUMBER λ·Δt</div>
+                  <div id="simZVal" class="text-base font-semibold text-[#E6DDD6] mt-1">3.75</div>
+                </div>
+                <div class="p-3.5 rounded-xl bg-[#080A0F] border border-white/[0.08]">
+                  <div class="text-[#646C7A] text-[10px]">EXPLICIT RK4 STATUS</div>
+                  <div id="simRk4Status" class="text-base font-semibold text-red-400 mt-1">UNSTABLE</div>
+                </div>
+                <div class="p-3.5 rounded-xl bg-[#080A0F] border border-emerald-500/25">
+                  <div class="text-[#646C7A] text-[10px]">2-STAGE RADAU IIA</div>
+                  <div id="simRadauStatus" class="text-base font-semibold text-emerald-400 mt-1">L-STABLE</div>
+                </div>
+              </div>
+
+              <div class="relative h-72 w-full bg-[#080A0F] rounded-xl p-3 border border-white/[0.08]">
+                <canvas id="radauChart"></canvas>
+              </div>
+            </div>
+          </div>
+        `
+      },
+      {
+        id: 'ch06',
+        num: '06',
+        title: 'Formal Verification (QF_NRA & QF_FP)',
+        short: 'Z3 Proofs',
+        readTime: '7 min',
+        tags: ['verify', 'z3', 'smt', 'qf_nra', 'qf_fp', 'ieee754', 'formal', 'proof', 'certificate'],
+        summary: 'Prove physical invariants and energy bounds over both exact mathematical reals (QF_NRA) and IEEE-754 binary64 floats (QF_FP) with exportable SMT-LIB2 artifacts.',
+        render: () => `
+          <div class="space-y-8">
+            <div class="surface-card p-6 sm:p-8">
+              <p class="text-[#98A0AE] leading-relaxed mb-4">
+                New in <strong class="text-[#F5F5F7]">Noether v1.5.0</strong>: every <code class="font-mono text-[#E6DDD6]">hybrid</code> block is automatically audited by Z3 across <em>two</em> complementary theories—ideal real arithmetic (<code class="font-mono text-emerald-400">QF_NRA</code>) and bit-precise IEEE-754 binary64 floating point (<code class="font-mono text-emerald-400">QF_FP</code>). This catches rounding-induced NaN/Inf overflows and invariant drift that ideal-real proofs miss.
+              </p>
+              <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mt-4">
+                <div class="p-4 rounded-xl bg-[#080A0F] border border-white/[0.08]">
+                  <div class="font-mono text-xs text-[#E6DDD6] mb-1.5">QF_NRA (Ideal Reals)</div>
+                  <p class="text-xs text-[#98A0AE] leading-relaxed">Verifies analytical energy dissipation <code class="font-mono text-[#E6DDD6]">dE/dt ≤ 0</code> and symbolic state bounds over ℝ.</p>
+                </div>
+                <div class="p-4 rounded-xl bg-[#080A0F] border border-emerald-500/25">
+                  <div class="font-mono text-xs text-emerald-400 mb-1.5">QF_FP (IEEE-754 binary64) — v1.5.0</div>
+                  <p class="text-xs text-[#98A0AE] leading-relaxed">Proves absence of NaN, ±Inf, and overflow in the compiled C99 energy expression under round-to-nearest-even (RNE).</p>
+                </div>
+              </div>
+            </div>
+
+            ${codeBlock('bash', 'Run Dual-Theory Verification & Export .smt2 Certificates', `noether verify examples/v13_embedded_hil_stiff_plant.nth \\
+    --json \\
+    --emit-smt ./proof_artifacts/
+
+# Emits standalone SMT-LIB2 files:
+#   proof_artifacts/StiffThermalDamper_qf_nra.smt2
+#   proof_artifacts/StiffThermalDamper_qf_fp.smt2
+#
+# Independently re-verify with z3 CLI:
+z3 proof_artifacts/StiffThermalDamper_qf_fp.smt2
+# unsat  (zero counterexamples — proved safe)`)}
+
+            ${codeBlock('json', 'Sample noether verify --json Output (v1.5.0)', `{
+  "version": "1.4.0",
+  "status": "VERIFIED",
+  "hybrids": [
+    {
+      "name": "StiffThermalDamper",
+      "states": 2,
+      "jacobian_analytical": true,
+      "jacobian_nonzeros": 2,
+      "qf_nra_proof": "PROVED_UNSAT",
+      "qf_fp_binary64_audit": {
+        "logic": "QF_FP",
+        "nan_free": true,
+        "inf_free": true,
+        "status": "PROVED_UNSAT"
+      }
+    }
+  ]
+}`)}
+          </div>
+        `
+      },
+      {
+        id: 'ch07',
+        num: '07',
+        title: 'Modules, Visibility & noether.toml',
+        short: 'Modules & Pkg',
+        readTime: '5 min',
+        tags: ['modules', 'import', 'pub', 'noether.toml', 'package', 'encapsulation', 'stdlib'],
+        summary: 'Structure multi-file engineering codebases with qualified imports, pub fn encapsulation, and declarative noether.toml manifests.',
+        render: () => `
+          <div class="space-y-8">
+            <div class="surface-card p-6 sm:p-8">
+              <p class="text-[#98A0AE] leading-relaxed mb-4">
+                Noether enforces strict module namespacing and explicit symbol visibility. Functions are module-private by default; mark public APIs with <code class="font-mono text-emerald-400">pub fn</code>. Importing two modules that both define <code class="font-mono text-[#E6DDD6]">kinetic_energy</code> never collides because symbols resolve cleanly in their qualified namespaces.
+              </p>
+            </div>
+
+            ${codeBlock('toml', 'noether.toml — Project Manifest', `[package]
+name = "servo_controller"
+version = "0.1.0"
+edition = "2026"
+entry = "src/main.nth"
+
+[build]
+target = "embedded"
+fp32 = true
+warnings_as_errors = true`)}
+
+            ${codeBlock('noether', 'src/motor_math.nth (Library Module)', `// Private helper — inaccessible outside this module
+fn clamp_torque(tau: Quantity<N*m>, limit: Quantity<N*m>) -> Quantity<N*m> {
+    if tau > limit { return limit; }
+    if tau < -limit { return -limit; }
+    return tau;
+}
+
+// Public API exposed to callers
+pub fn pd_torque(err: f64, omega: Quantity<1/s>) -> Quantity<N*m> {
+    let raw: Quantity<N*m> = (4.0 * err) [N*m] - (0.2 [N*m*s] * omega);
+    return clamp_torque(raw, 2.5 [N*m]);
+}`)}
+
+            ${codeBlock('noether', 'src/main.nth (Importing Multiple Modules Safely)', `import physics;
+import control;
+
+fn main() {
+    let ke: J = kinetic_energy(1500.0 [kg], 20.0 [m/s]);
+    let tau: N*m = pd_torque(1.0 [rad], 0.4 [rad], 0.2 [rad/s], 25.0 [N*m/rad], 3.0 [N*m*s/rad], 20.0 [N*m]);
+    print("Kinetic Energy (J):", ke);
+    print("PD Controller Torque (N*m):", tau);
+}`)}
+          </div>
+        `
+      },
+      {
+        id: 'ch08',
+        num: '08',
+        title: 'Embedded HIL, --fp32 Cortex-M4F & FMI 3.0.2',
+        short: 'HIL & FMI 3.0.2',
+        readTime: '8 min',
+        tags: ['embedded', 'hil', 'fp32', 'cortex-m4f', 'fmi', 'fmu', 'benchmarks', 'c99', 'radau'],
+        summary: 'Deploy zero-allocation analytical-CSE Radau IIA solvers to bare-metal MCUs, export FMI 3.0.2 FMUs, and explore verified v1.5.0 benchmarks.',
+        render: () => `
+          <div class="space-y-8">
+            <div class="surface-card p-6 sm:p-8">
+              <p class="text-[#98A0AE] leading-relaxed mb-4">
+                Noether v1.5.0 introduces three production deployment upgrades:
+                <strong class="text-[#F5F5F7]">(1)</strong> Analytical CSE-factored Jacobians emitted directly inside freestanding <code class="font-mono text-[#E6DDD6]">nth_hil_&lt;H&gt;_step_radau</code> (eliminating finite-difference perturbation loops for a 17.6%–26.1% speedup),
+                <strong class="text-[#F5F5F7]">(2)</strong> single-precision <code class="font-mono text-emerald-400">--fp32</code> mode targeting ARM Cortex-M4F / M7 hardware FPUs (<code class="font-mono text-[#E6DDD6]">sizeof(nth_real_t) == 4</code>), and
+                <strong class="text-[#F5F5F7]">(3)</strong> standards-compliant <code class="font-mono text-emerald-400">--target fmu</code> FMI 3.0.2 Co-Simulation export.
+              </p>
+            </div>
+
+            ${codeBlock('bash', 'Build Freestanding Embedded HIL (.h + .c) & FMI 3.0.2 FMU', `# 1. Freestanding Cortex-M4F single-precision HIL build
+noether build --target embedded --fp32 examples/v11_dc_servo_plant.nth -o build/dc_servo_hil
+arm-none-eabi-gcc -mcpu=cortex-m4 -mfpu=fpv4-sp-d16 -mfloat-abi=hard \\
+    -std=c99 -O2 -ffreestanding -Wall -Wextra -Werror -c build/dc_servo_hil.c
+
+# 2. Export FMI 3.0.2 Co-Simulation FMU package (modelDescription.xml + C99 wrapper)
+noether build --target fmu examples/v13_embedded_hil_stiff_plant.nth -o build/stiff_fmu/`)}
+
+            <!-- Interactive Lab 3: Verified v1.5.0 Benchmark Explorer -->
+            <div class="surface-card p-6 sm:p-8 border-emerald-500/25">
+              <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+                <div>
+                  <span class="font-mono text-[11px] uppercase tracking-widest text-emerald-400">Interactive Lab 03</span>
+                  <h2 class="text-lg font-semibold text-[#F5F5F7]">Verified v1.5.0 In-Process HIL Benchmarks</h2>
+                </div>
+                <div class="flex items-center gap-1.5 bg-[#080A0F] p-1 rounded-full border border-white/10">
+                  <button type="button" id="benchBtnServo" onclick="selectBenchPlant('DCServo')" class="px-3 py-1 rounded-full text-xs font-mono transition-colors bg-emerald-500 text-[#04150E] font-semibold">DCServo (4-state)</button>
+                  <button type="button" id="benchBtnStiff" onclick="selectBenchPlant('StiffThermalDamper')" class="px-3 py-1 rounded-full text-xs font-mono transition-colors text-[#98A0AE] hover:text-white">StiffThermal (2-state)</button>
+                </div>
+              </div>
+              <p class="text-xs text-[#98A0AE] mb-5">
+                Measured in-process via <code class="font-mono text-[#E6DDD6]">clock_gettime(CLOCK_MONOTONIC)</code> over 20,000 steps/run (median of 5) with <code class="font-mono text-[#E6DDD6]">gcc 12.2.0 -std=c99 -O2 -ffreestanding -Wall -Wextra -Werror</code>. Single-host reference numbers (absolute ns/step varies by CPU/VM; run ./bin/noether bench locally). Lower ns/step is faster.
+              </p>
+
+              <div id="benchKpis" class="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-5 font-mono text-xs">
+                <!-- Populated dynamically -->
+              </div>
+
+              <div class="relative h-72 w-full bg-[#080A0F] rounded-xl p-3 border border-white/[0.08]">
+                <canvas id="benchChart"></canvas>
+              </div>
+            </div>
+
+            ${codeBlock('c', 'Generated Freestanding HIL C99 API (Zero malloc, Zero stdio)', `#include "dc_servo_hil.h"
+
+void control_isr_5khz(void) {
+    static nth_hil_DCServo_state_t plant;
+    static int initialized = 0;
+    if (!initialized) {
+        nth_hil_DCServo_init(&plant);
+        initialized = 1;
+    }
+
+    // Analytical CSE-factored 2-stage Radau IIA step (~114 ns in fp32)
+    nth_hil_status_t st = nth_hil_DCServo_step_radau(&plant, (nth_real_t)0.0002f);
+    if (st != NTH_HIL_OK) {
+        enter_safe_torque_off(); // Deterministic fault trapping on invariant/NaN
+    }
+}`)}
+          </div>
+        `
+      }
+    ];
+
+    // =========================================================================
+    // 3. STATE & PERSISTENCE (try/catch localStorage)
+    // =========================================================================
+    let currentRoute = 'home';
+    let completedChapters = new Set();
+    let activeBenchPlant = 'DCServo';
+    let radauChartInstance = null;
+    let benchChartInstance = null;
+    let toastTimer = null;
+
+    function loadProgress() {
+      try {
+        const raw = localStorage.getItem('noether_v14_completed');
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) {
+            completedChapters = new Set(parsed);
+          }
+        }
+      } catch (_) {}
+    }
+
+    function saveProgress() {
+      try {
+        localStorage.setItem('noether_v14_completed', JSON.stringify(Array.from(completedChapters)));
+      } catch (_) {}
+    }
+
+    function toggleChapterComplete(chId) {
+      if (completedChapters.has(chId)) {
+        completedChapters.delete(chId);
+        showToast('Marked chapter as incomplete');
+      } else {
+        completedChapters.add(chId);
+        showToast('Chapter marked complete');
+      }
+      saveProgress();
+      updateProgressUI();
+      renderSidebar();
+      renderCurrentPage();
+    }
+
+    function updateProgressUI() {
+      const done = completedChapters.size;
+      const total = CHAPTERS.length;
+      const pct = Math.round((done / total) * 100);
+      const navLabel = document.getElementById('navProgressLabel');
+      const sidePct = document.getElementById('sidebarPercent');
+      const sideBar = document.getElementById('sidebarBar');
+      if (navLabel) navLabel.textContent = `${done} / ${total} Complete`;
+      if (sidePct) sidePct.textContent = `${pct}%`;
+      if (sideBar) sideBar.style.width = `${pct}%`;
+    }
+
+    // =========================================================================
+    // 4. CODE BLOCK & COPY HELPER (Clipboard API + execCommand fallback)
+    // =========================================================================
+    let codeBlockCounter = 0;
+    const CODE_STORE = {};
+
+    function escapeHtml(str) {
+      return str
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+    }
+
+    function codeBlock(lang, title, code) {
+      const id = 'cb_' + (++codeBlockCounter);
+      CODE_STORE[id] = code;
+      return `
+        <div class="terminal-box">
+          <div class="terminal-header px-4 py-2.5 flex items-center justify-between gap-3">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <div class="flex items-center gap-1.5 shrink-0">
+                <span class="w-2.5 h-2.5 rounded-full bg-white/15"></span>
+                <span class="w-2.5 h-2.5 rounded-full bg-white/15"></span>
+                <span class="w-2.5 h-2.5 rounded-full bg-emerald-500/50"></span>
+              </div>
+              <span class="font-mono text-xs text-[#98A0AE] truncate">${escapeHtml(title)}</span>
+              <span class="font-mono text-[10px] uppercase px-1.5 py-0.5 rounded bg-white/5 text-[#646C7A]">${escapeHtml(lang)}</span>
+            </div>
+            <button type="button" onclick="copyCode('${id}')" class="font-mono text-[11px] px-2.5 py-1 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-[#E6DDD6] transition-colors shrink-0">
+              Copy
+            </button>
+          </div>
+          <pre class="code-pre"><code>${escapeHtml(code)}</code></pre>
+        </div>
+      `;
+    }
+
+    function copyCode(id) {
+      const text = CODE_STORE[id] || '';
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(() => {
+          showToast('Snippet copied to clipboard');
+        }).catch(() => fallbackCopy(text));
+      } else {
+        fallbackCopy(text);
+      }
+    }
+
+    function fallbackCopy(text) {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+        showToast('Snippet copied to clipboard');
+      } catch (_) {
+        showToast('Copy failed — select text manually');
+      }
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      const txt = document.getElementById('toastText');
+      if (!el || !txt) return;
+      txt.textContent = msg;
+      el.classList.remove('opacity-0', 'translate-y-2');
+      el.classList.add('opacity-100', 'translate-y-0');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        el.classList.add('opacity-0', 'translate-y-2');
+        el.classList.remove('opacity-100', 'translate-y-0');
+      }, 2200);
+    }
+
+    // =========================================================================
+    // 5. SIDEBAR & ROUTING
+    // =========================================================================
+    function toggleMobileSidebar(open) {
+      const sb = document.getElementById('chapterSidebar');
+      const bd = document.getElementById('mobileBackdrop');
+      if (!sb || !bd) return;
+      if (open) {
+        sb.classList.remove('-translate-x-full');
+        bd.classList.remove('hidden');
+      } else {
+        sb.classList.add('-translate-x-full');
+        bd.classList.add('hidden');
+      }
+    }
+
+    function renderSidebar() {
+      const container = document.getElementById('sidebarList');
+      const q = (document.getElementById('chapterSearch')?.value || '').trim().toLowerCase();
+      if (!container) return;
+
+      let html = `
+        <button type="button" onclick="navigateTo('home')" class="sidebar-link w-full text-left px-3 py-2.5 rounded-xl flex items-center justify-between ${currentRoute === 'home' ? 'active' : 'text-[#98A0AE]'}">
+          <div class="flex items-center gap-2.5">
+            <span class="font-mono text-[11px] text-[#E6DDD6]">00</span>
+            <span class="text-xs font-medium">Overview &amp; Quick Start</span>
+          </div>
+        </button>
+        <div class="pt-3 pb-1 px-3 font-mono text-[10px] uppercase tracking-widest text-[#646C7A]">Chapters (01 – 08)</div>
+      `;
+
+      const filtered = CHAPTERS.filter(ch => {
+        if (!q) return true;
+        return (
+          ch.title.toLowerCase().includes(q) ||
+          ch.summary.toLowerCase().includes(q) ||
+          ch.tags.some(t => t.includes(q))
+        );
+      });
+
+      if (filtered.length === 0) {
+        html += `<div class="px-3 py-4 text-xs text-[#646C7A]">No chapters match "${escapeHtml(q)}".</div>`;
+      } else {
+        html += filtered.map(ch => {
+          const isActive = currentRoute === ch.id;
+          const isDone = completedChapters.has(ch.id);
+          return `
+            <button type="button" onclick="navigateTo('${ch.id}')" class="sidebar-link w-full text-left px-3 py-2.5 rounded-xl flex items-center justify-between gap-2 ${isActive ? 'active' : 'text-[#98A0AE]'}">
+              <div class="flex items-center gap-2.5 min-w-0">
+                <span class="font-mono text-[11px] ${isActive ? 'text-emerald-400' : 'text-[#646C7A]'}">${ch.num}</span>
+                <span class="text-xs font-medium truncate">${ch.short}</span>
+              </div>
+              ${isDone
+                ? `<span class="w-4 h-4 rounded-full bg-emerald-500/20 border border-emerald-500/50 text-emerald-400 flex items-center justify-center text-[10px] shrink-0">✓</span>`
+                : `<span class="font-mono text-[10px] text-[#646C7A] shrink-0">${ch.readTime}</span>`
+              }
+            </button>
+          `;
+        }).join('');
+      }
+
+      container.innerHTML = html;
+    }
+
+    function navigateTo(route) {
+      currentRoute = route;
+      toggleMobileSidebar(false);
+      renderSidebar();
+      renderCurrentPage();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function renderHomePage() {
+      return `
+        <div class="space-y-10">
+          <!-- Hero Section -->
+          <section class="pt-2">
+            <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#0C0E13] border border-white/10 font-mono text-[11px] text-[#E6DDD6] mb-5">
+              <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+              COMPLETE CHAPTER-WISE LANGUAGE HANDBOOK // v1.5.0
+            </div>
+            <h1 class="text-3xl sm:text-5xl font-bold tracking-tight text-[#F5F5F7] leading-[1.1] mb-5">
+              Physics-Aware Code,<br/>
+              <span class="text-transparent bg-clip-text bg-gradient-to-r from-[#E6DDD6] via-[#F5F5F7] to-[#10B981]">Proved Before It Runs.</span>
+            </h1>
+            <p class="text-base sm:text-lg text-[#98A0AE] max-w-2xl leading-relaxed mb-7">
+              Master Noether v1.5.0 from first principles: compile-time SI dimensional algebra, linear energy conservation, SO(3) frame safety, L-stable Radau IIA hybrid plants, dual-theory Z3 proofs (<span class="font-mono text-[#E6DDD6] text-sm">QF_NRA + QF_FP</span>), and freestanding Cortex-M4F HIL &amp; FMI 3.0.2 deployment.
+            </p>
+            <div class="flex flex-wrap items-center gap-3">
+              <button type="button" onclick="navigateTo('ch01')" class="btn-primary px-6 py-3 text-sm">
+                Begin Chapter 01 →
+              </button>
+              <button type="button" onclick="navigateTo('ch05')" class="btn-emerald px-5 py-3 text-sm">
+                Launch Radau Simulator
+              </button>
+              <button type="button" onclick="navigateTo('ch08')" class="btn-secondary px-5 py-3 text-sm">
+                View v1.5.0 Benchmarks
+              </button>
+            </div>
+          </section>
+
+          <!-- Verified Telemetry KPI Strip -->
+          <section class="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+            ${[
+              ['105 / 105', 'v1.5.0 Unit & HIL Tests', '105/105 v1.5.0 + FMI 3.0.2 dlopen + doc-tests'],
+              ['46 / 46', 'Zero-Warning HIL Builds', '-std=c99 -O2 -ffreestanding -Werror'],
+              ['93.54 ns', 'Stiff Radau IIA (fp32)', '~10.69 MHz analytical-CSE stepping'],
+              ['QF_NRA + FP', 'Dual-Theory Z3 Audit', 'Ideal reals + IEEE-754 binary64']
+            ].map(([val, label, sub]) => `
+              <div class="surface-card p-4 sm:p-5">
+                <div class="font-mono text-xl sm:text-2xl font-bold text-[#F5F5F7]">${val}</div>
+                <div class="text-xs font-medium text-emerald-400 mt-1">${label}</div>
+                <div class="text-[11px] text-[#646C7A] mt-1 leading-snug">${sub}</div>
+              </div>
+            `).join('')}
+          </section>
+
+          <!-- Quick Start Terminal -->
+          <section>
+            ${codeBlock('bash', '60-Second Quick Start (Arna07Nandi/noether)', `git clone https://github.com/Arna07Nandi/noether.git
+cd noether/noether-v1.5 && pip install -e .
+noether check  examples/v11_dc_servo_plant.nth
+noether verify examples/v11_dc_servo_plant.nth --emit-smt ./proofs
+noether build  --target embedded --fp32 examples/v11_dc_servo_plant.nth`)}
+          </section>
+
+          <!-- 8-Chapter Curriculum Grid -->
+          <section>
+            <div class="flex items-end justify-between mb-4">
+              <div>
+                <div class="font-mono text-[11px] uppercase tracking-widest text-emerald-400">Curriculum</div>
+                <h2 class="text-xl font-semibold text-[#F5F5F7] mt-1">8 Complete Chapters</h2>
+              </div>
+              <span class="font-mono text-xs text-[#646C7A]">3 Interactive Labs Included</span>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+              ${CHAPTERS.map(ch => {
+                const isDone = completedChapters.has(ch.id);
+                return `
+                  <button type="button" onclick="navigateTo('${ch.id}')" class="surface-card surface-card-hover p-5 text-left flex flex-col justify-between group">
+                    <div>
+                      <div class="flex items-center justify-between mb-3">
+                        <span class="font-mono text-xs px-2 py-0.5 rounded bg-white/5 text-[#E6DDD6] border border-white/10">CHAPTER ${ch.num}</span>
+                        <span class="font-mono text-[11px] ${isDone ? 'text-emerald-400' : 'text-[#646C7A]'}">${isDone ? '✓ Completed' : ch.readTime}</span>
+                      </div>
+                      <h3 class="text-base font-semibold text-[#F5F5F7] group-hover:text-emerald-400 transition-colors mb-2">${ch.title}</h3>
+                      <p class="text-xs text-[#98A0AE] leading-relaxed">${ch.summary}</p>
+                    </div>
+                    <div class="mt-4 pt-3 border-t border-white/[0.06] flex items-center justify-between text-xs font-mono text-[#E6DDD6]">
+                      <span>Open Chapter</span>
+                      <span class="group-hover:translate-x-1 transition-transform">→</span>
+                    </div>
+                  </button>
+                `;
+              }).join('')}
+            </div>
+          </section>
+        </div>
+      `;
+    }
+
+    function renderCurrentPage() {
+      const main = document.getElementById('mainContent');
+      if (!main) return;
+
+      // Destroy previous chart instances before replacing DOM
+      if (radauChartInstance) { radauChartInstance.destroy(); radauChartInstance = null; }
+      if (benchChartInstance) { benchChartInstance.destroy(); benchChartInstance = null; }
+
+      if (currentRoute === 'home') {
+        main.innerHTML = renderHomePage();
+        return;
+      }
+
+      const idx = CHAPTERS.findIndex(c => c.id === currentRoute);
+      if (idx === -1) {
+        currentRoute = 'home';
+        main.innerHTML = renderHomePage();
+        return;
+      }
+
+      const ch = CHAPTERS[idx];
+      const prevCh = idx > 0 ? CHAPTERS[idx - 1] : null;
+      const nextCh = idx < CHAPTERS.length - 1 ? CHAPTERS[idx + 1] : null;
+      const isDone = completedChapters.has(ch.id);
+
+      main.innerHTML = `
+        <article class="space-y-8">
+          <header class="border-b border-white/[0.08] pb-6">
+            <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
+              <div class="flex items-center gap-2.5 font-mono text-xs">
+                <button type="button" onclick="navigateTo('home')" class="text-[#646C7A] hover:text-[#E6DDD6]">Overview</button>
+                <span class="text-[#646C7A]">/</span>
+                <span class="text-emerald-400">Chapter ${ch.num}</span>
+                <span class="text-[#646C7A]">•</span>
+                <span class="text-[#98A0AE]">${ch.readTime} read</span>
+              </div>
+              <button type="button" onclick="toggleChapterComplete('${ch.id}')" class="px-3.5 py-1.5 rounded-full text-xs font-mono border transition-colors ${isDone ? 'bg-emerald-500/15 border-emerald-500/50 text-emerald-400' : 'bg-[#0C0E13] border-white/15 text-[#98A0AE] hover:text-white'}">
+                ${isDone ? '✓ Completed' : '○ Mark Chapter Complete'}
+              </button>
+            </div>
+            <h1 class="text-2xl sm:text-4xl font-bold tracking-tight text-[#F5F5F7] mb-3">${ch.title}</h1>
+            <p class="text-sm sm:text-base text-[#98A0AE] leading-relaxed">${ch.summary}</p>
+          </header>
+
+          ${ch.render()}
+
+          <!-- Prev / Next Navigation -->
+          <nav class="pt-6 border-t border-white/[0.08] flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+            ${prevCh ? `
+              <button type="button" onclick="navigateTo('${prevCh.id}')" class="surface-card surface-card-hover px-5 py-3.5 text-left flex-1">
+                <div class="font-mono text-[10px] text-[#646C7A]">← PREVIOUS CHAPTER</div>
+                <div class="text-sm font-medium text-[#F5F5F7] mt-0.5">${prevCh.num}. ${prevCh.short}</div>
+              </button>
+            ` : `
+              <button type="button" onclick="navigateTo('home')" class="surface-card surface-card-hover px-5 py-3.5 text-left flex-1">
+                <div class="font-mono text-[10px] text-[#646C7A]">← BACK</div>
+                <div class="text-sm font-medium text-[#F5F5F7] mt-0.5">00. Course Overview</div>
+              </button>
+            `}
+            ${nextCh ? `
+              <button type="button" onclick="navigateTo('${nextCh.id}')" class="surface-card surface-card-hover px-5 py-3.5 text-right flex-1 border-emerald-500/20">
+                <div class="font-mono text-[10px] text-emerald-400">NEXT CHAPTER →</div>
+                <div class="text-sm font-medium text-[#F5F5F7] mt-0.5">${nextCh.num}. ${nextCh.short}</div>
+              </button>
+            ` : `
+              <button type="button" onclick="navigateTo('home')" class="surface-card surface-card-hover px-5 py-3.5 text-right flex-1 border-emerald-500/30">
+                <div class="font-mono text-[10px] text-emerald-400">COURSE COMPLETE ✓</div>
+                <div class="text-sm font-medium text-[#F5F5F7] mt-0.5">Return to Overview</div>
+              </button>
+            `}
+          </nav>
+        </article>
+      `;
+
+      // Mount interactive labs if present on this page
+      if (currentRoute === 'ch02') updateDimLab();
+      if (currentRoute === 'ch05') updateRadauSim();
+      if (currentRoute === 'ch08') renderBenchChart();
+    }
+
+    // =========================================================================
+    // 6. INTERACTIVE LAB 1: SI DIMENSIONAL CHECKER (CHAPTER 02)
+    // =========================================================================
+    const SI_UNITS = {
+      'm':     { vec: [0, 1, 0, 0, 0, 0, 0], name: 'Length [m]' },
+      's':     { vec: [0, 0, 1, 0, 0, 0, 0], name: 'Time [s]' },
+      'kg':    { vec: [1, 0, 0, 0, 0, 0, 0], name: 'Mass [kg]' },
+      'm/s':   { vec: [0, 1,-1, 0, 0, 0, 0], name: 'Velocity [m/s]' },
+      'm/s2':  { vec: [0, 1,-2, 0, 0, 0, 0], name: 'Acceleration [m/s^2]' },
+      'N':     { vec: [1, 1,-2, 0, 0, 0, 0], name: 'Force [N]' },
+      'J':     { vec: [1, 2,-2, 0, 0, 0, 0], name: 'Energy / Work [J]' },
+      'V':     { vec: [1, 2,-3,-1, 0, 0, 0], name: 'Voltage [V]' },
+      'A':     { vec: [0, 0, 0, 1, 0, 0, 0], name: 'Current [A]' },
+      'Ohm':   { vec: [1, 2,-3,-2, 0, 0, 0], name: 'Resistance [Ohm]' },
+    };
+
+    const KNOWN_DERIVED = {
+      '0,0,0,0,0,0,0': 'Dimensionless [1]',
+      '0,1,0,0,0,0,0': 'Length [m]',
+      '0,0,1,0,0,0,0': 'Time [s]',
+      '0,0,-1,0,0,0,0': 'Frequency [Hz = 1/s]',
+      '1,0,0,0,0,0,0': 'Mass [kg]',
+      '0,1,-1,0,0,0,0': 'Velocity [m/s]',
+      '0,1,-2,0,0,0,0': 'Acceleration [m/s^2]',
+      '1,1,-2,0,0,0,0': 'Force [N]',
+      '1,2,-2,0,0,0,0': 'Energy / Torque [J = N·m]',
+      '1,2,-3,0,0,0,0': 'Power [W = J/s]',
+      '1,1,-1,0,0,0,0': 'Momentum / Impulse [N·s]',
+      '1,2,-3,-1,0,0,0': 'Voltage [V]',
+      '1,2,-3,-2,0,0,0': 'Resistance [Ohm]',
+      '0,0,0,1,0,0,0': 'Current [A]',
+      '0,0,1,1,0,0,0': 'Electric Charge [C = A·s]',
+      '1,2,-2,-2,0,0,0': 'Inductance [H]'
+    };
+
+    function formatSiTuple(v) {
+      const syms = ['kg', 'm', 's', 'A', 'K', 'mol', 'cd'];
+      const parts = [];
+      for (let i = 0; i < 7; i++) {
+        if (v[i] !== 0) {
+          parts.push(v[i] === 1 ? syms[i] : `${syms[i]}^${v[i]}`);
+        }
+      }
+      return parts.length ? parts.join(' · ') : '1 (dimensionless)';
+    }
+
+    function updateDimLab() {
+      const lhsKey = document.getElementById('dimLhs')?.value;
+      const op = document.getElementById('dimOp')?.value;
+      const rhsKey = document.getElementById('dimRhs')?.value;
+      const box = document.getElementById('dimResultBox');
+      if (!lhsKey || !op || !rhsKey || !box) return;
+
+      const L = SI_UNITS[lhsKey].vec;
+      const R = SI_UNITS[rhsKey].vec;
+
+      if (op === '+' || op === '-') {
+        const match = L.every((val, i) => val === R[i]);
+        if (!match) {
+          box.className = 'rounded-xl p-4 bg-red-500/[0.07] border border-red-500/40 font-mono text-xs space-y-2';
+          box.innerHTML = `
+            <div class="text-red-400 font-semibold">✗ DimensionMismatchError (Compile-Time Rejection)</div>
+            <div class="text-[#E6DDD6]">Cannot apply '${op}' to [${lhsKey}] and [${rhsKey}].</div>
+            <div class="text-[#98A0AE]">LHS vector: [${L.join(', ')}] &nbsp;≠&nbsp; RHS vector: [${R.join(', ')}]</div>
+          `;
+          return;
+        }
+        const key = L.join(',');
+        const label = KNOWN_DERIVED[key] || `[${formatSiTuple(L)}]`;
+        box.className = 'rounded-xl p-4 bg-emerald-500/[0.07] border border-emerald-500/40 font-mono text-xs space-y-2';
+        box.innerHTML = `
+          <div class="text-emerald-400 font-semibold">✓ OK: Dimensionally Consistent (${label})</div>
+          <div class="text-[#E6DDD6]">Resulting SI 7-tuple [M,L,T,I,Θ,N,J]: [${L.join(', ')}]</div>
+          <div class="text-[#98A0AE]">Base units: ${formatSiTuple(L)}</div>
+        `;
+        return;
+      }
+
+      const res = L.map((val, i) => op === '*' ? val + R[i] : val - R[i]);
+      const key = res.join(',');
+      const label = KNOWN_DERIVED[key] || `Derived [${formatSiTuple(res)}]`;
+      box.className = 'rounded-xl p-4 bg-emerald-500/[0.07] border border-emerald-500/40 font-mono text-xs space-y-2';
+      box.innerHTML = `
+        <div class="text-emerald-400 font-semibold">✓ OK: Derived Quantity → ${label}</div>
+        <div class="text-[#E6DDD6]">Resulting SI 7-tuple [M,L,T,I,Θ,N,J]: [${res.join(', ')}]</div>
+        <div class="text-[#98A0AE]">Base units: ${formatSiTuple(res)}</div>
+      `;
+    }
+
+    // =========================================================================
+    // 7. INTERACTIVE LAB 2: STIFF ODE RK4 VS L-STABLE RADAU IIA (CHAPTER 05)
+    // =========================================================================
+    function updateRadauSim() {
+      const lam = Number(document.getElementById('simLambda')?.value || 150);
+      const dt = Number(document.getElementById('simDt')?.value || 0.025);
+      const canvas = document.getElementById('radauChart');
+      if (!canvas) return;
+
+      document.getElementById('simLambdaVal').textContent = `${lam} s⁻¹`;
+      document.getElementById('simDtVal').textContent = `${dt.toFixed(3)} s`;
+
+      const z = lam * dt;
+      document.getElementById('simZVal').textContent = z.toFixed(2);
+
+      // Stability functions for scalar linear test equation x' = -lam * x:
+      // RK4: R_rk4(-z) = 1 - z + z^2/2 - z^3/6 + z^4/24
+      // 2-stage Radau IIA (order 3, L-stable): R_radau(-z) = (1 + z/3) / (1 + 2z/3 + z^2/6)
+      const rRk4 = 1 - z + (z*z)/2 - (z*z*z)/6 + (z*z*z*z)/24;
+      const rRadau = (1 + z/3) / (1 + (2*z)/3 + (z*z)/6);
+
+      const rk4Unstable = Math.abs(rRk4) > 1.0;
+      const rk4El = document.getElementById('simRk4Status');
+      rk4El.textContent = rk4Unstable ? `UNSTABLE (|R|=${Math.abs(rRk4).toFixed(2)})` : `STABLE (|R|=${Math.abs(rRk4).toFixed(3)})`;
+      rk4El.className = `text-base font-semibold mt-1 ${rk4Unstable ? 'text-red-400' : 'text-emerald-400'}`;
+
+      const radauEl = document.getElementById('simRadauStatus');
+      radauEl.textContent = `L-STABLE (R=${rRadau.toFixed(3)})`;
+
+      const steps = 16;
+      const labels = [];
+      const exactData = [];
+      const rk4Data = [];
+      const radauData = [];
+
+      let xRk4 = 1.0;
+      let xRadau = 1.0;
+
+      for (let i = 0; i <= steps; i++) {
+        const t = i * dt;
+        labels.push(t.toFixed(3) + 's');
+        exactData.push(Math.exp(-lam * t));
+        // Clamp RK4 display at +/- 5 so chart remains legible when exploding
+        rk4Data.push(Math.max(-5, Math.min(5, xRk4)));
+        radauData.push(xRadau);
+        xRk4 *= rRk4;
+        xRadau *= rRadau;
+      }
+
+      if (radauChartInstance) {
+        radauChartInstance.data.labels = labels;
+        radauChartInstance.data.datasets[0].data = exactData;
+        radauChartInstance.data.datasets[1].data = rk4Data;
+        radauChartInstance.data.datasets[2].data = radauData;
+        radauChartInstance.update('none');
+        return;
+      }
+
+      radauChartInstance = new Chart(canvas.getContext('2d'), {
+        type: 'line',
+        data: {
+          labels,
+          datasets: [
+            {
+              label: 'Exact e^(-λt)',
+              data: exactData,
+              borderColor: '#E6DDD6',
+              borderDash: [5, 4],
+              borderWidth: 2,
+              pointRadius: 0,
+              tension: 0.25
+            },
+            {
+              label: 'Explicit RK4',
+              data: rk4Data,
+              borderColor: '#F87171',
+              backgroundColor: 'rgba(248, 113, 113, 0.12)',
+              borderWidth: 2,
+              pointRadius: 2.5,
+              tension: 0.1
+            },
+            {
+              label: 'Noether Radau IIA (L-Stable)',
+              data: radauData,
+              borderColor: '#10B981',
+              backgroundColor: 'rgba(16, 185, 129, 0.15)',
+              borderWidth: 2.5,
+              pointRadius: 3,
+              tension: 0.2
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: {
+              labels: { color: '#98A0AE', font: { family: 'JetBrains Mono', size: 11 } }
+            }
+          },
+          scales: {
+            x: {
+              ticks: { color: '#646C7A', font: { family: 'JetBrains Mono', size: 10 }, maxTicksLimit: 8 },
+              grid: { color: 'rgba(255,255,255,0.05)' }
+            },
+            y: {
+              min: -1.5,
+              max: 2.5,
+              ticks: { color: '#646C7A', font: { family: 'JetBrains Mono', size: 10 } },
+              grid: { color: 'rgba(255,255,255,0.05)' }
+            }
+          }
+        }
+      });
+    }
+
+    // =========================================================================
+    // 8. INTERACTIVE LAB 3: VERIFIED v1.5.0 HIL BENCHMARKS (CHAPTER 08)
+    // =========================================================================
+    function selectBenchPlant(plantKey) {
+      activeBenchPlant = plantKey;
+      const bServo = document.getElementById('benchBtnServo');
+      const bStiff = document.getElementById('benchBtnStiff');
+      if (bServo && bStiff) {
+        const activeCls = 'px-3 py-1 rounded-full text-xs font-mono transition-colors bg-emerald-500 text-[#04150E] font-semibold';
+        const idleCls = 'px-3 py-1 rounded-full text-xs font-mono transition-colors text-[#98A0AE] hover:text-white';
+        bServo.className = plantKey === 'DCServo' ? activeCls : idleCls;
+        bStiff.className = plantKey === 'StiffThermalDamper' ? activeCls : idleCls;
+      }
+      renderBenchChart();
+    }
+
+    function renderBenchChart() {
+      const canvas = document.getElementById('benchChart');
+      const kpiBox = document.getElementById('benchKpis');
+      if (!canvas || !kpiBox) return;
+
+      const data = V14_BENCHMARKS[activeBenchPlant];
+      const speedupPct = (((data.fp64.radauV13 - data.fp64.radau) / data.fp64.radauV13) * 100).toFixed(1);
+      const fp32MHz = (1000 / data.fp32.radau).toFixed(2);
+
+      kpiBox.innerHTML = `
+        <div class="p-3.5 rounded-xl bg-[#080A0F] border border-white/[0.08]">
+          <div class="text-[#646C7A] text-[10px]">ANALYTICAL CSE SPEEDUP (fp64)</div>
+          <div class="text-base font-semibold text-emerald-400 mt-1">−${speedupPct}% vs v1.3 FD</div>
+        </div>
+        <div class="p-3.5 rounded-xl bg-[#080A0F] border border-white/[0.08]">
+          <div class="text-[#646C7A] text-[10px]">FP32 RADAU THROUGHPUT</div>
+          <div class="text-base font-semibold text-[#E6DDD6] mt-1">${data.fp32.radau} ns (${fp32MHz} MHz)</div>
+        </div>
+        <div class="p-3.5 rounded-xl bg-[#080A0F] border border-white/[0.08]">
+          <div class="text-[#646C7A] text-[10px]">OBJECT FOOTPRINT (.o)</div>
+          <div class="text-base font-semibold text-[#F5F5F7] mt-1">${data.fp64.bytes.toLocaleString()} B / ${data.fp32.bytes.toLocaleString()} B</div>
+        </div>
+      `;
+
+      const fp64Vals = [data.fp64.euler, data.fp64.rk4, data.fp64.radau];
+      const fp32Vals = [data.fp32.euler, data.fp32.rk4, data.fp32.radau];
+
+      if (benchChartInstance) {
+        benchChartInstance.data.datasets[0].data = fp64Vals;
+        benchChartInstance.data.datasets[1].data = fp32Vals;
+        benchChartInstance.update();
+        return;
+      }
+
+      benchChartInstance = new Chart(canvas.getContext('2d'), {
+        type: 'bar',
+        data: {
+          labels: ['Euler Step', 'RK4 Step', 'Analytical-CSE Radau IIA'],
+          datasets: [
+            {
+              label: 'fp64 (double) — ns/step',
+              data: fp64Vals,
+              backgroundColor: 'rgba(230, 221, 214, 0.78)',
+              borderColor: '#E6DDD6',
+              borderWidth: 1,
+              borderRadius: 6
+            },
+            {
+              label: 'fp32 (Cortex-M4F float) — ns/step',
+              data: fp32Vals,
+              backgroundColor: 'rgba(16, 185, 129, 0.82)',
+              borderColor: '#10B981',
+              borderWidth: 1,
+              borderRadius: 6
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: {
+              labels: { color: '#98A0AE', font: { family: 'JetBrains Mono', size: 11 } }
+            }
+          },
+          scales: {
+            x: {
+              ticks: { color: '#E6DDD6', font: { family: 'JetBrains Mono', size: 11 } },
+              grid: { display: false }
+            },
+            y: {
+              beginAtZero: true,
+              title: { display: true, text: 'ns / step (lower is faster)', color: '#646C7A', font: { family: 'JetBrains Mono', size: 10 } },
+              ticks: { color: '#98A0AE', font: { family: 'JetBrains Mono', size: 10 } },
+              grid: { color: 'rgba(255,255,255,0.06)' }
+            }
+          }
+        }
+      });
+    }
+
+    // =========================================================================
+    // 9. SUBTLE ROUTE-ZERO INSPIRED THREE.JS PHASE-SPACE BACKGROUND
+    // =========================================================================
+    function initThreeBg() {
+      const canvas = document.getElementById('bg3d');
+      if (!canvas || typeof THREE === 'undefined') return;
+      try {
+        const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true });
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+        renderer.setSize(window.innerWidth, window.innerHeight);
+
+        const scene = new THREE.Scene();
+        const camera = new THREE.PerspectiveCamera(48, window.innerWidth / window.innerHeight, 0.1, 100);
+        camera.position.z = 9.5;
+
+        const torusGeo = new THREE.TorusKnotGeometry(2.6, 0.65, 110, 16);
+        const torusMat = new THREE.MeshBasicMaterial({
+          color: 0xE6DDD6,
+          wireframe: true,
+          transparent: true,
+          opacity: 0.055
+        });
+        const torus = new THREE.Mesh(torusGeo, torusMat);
+        torus.position.set(2.4, 0.3, -2.0);
+        scene.add(torus);
+
+        // Subtle emerald phase-space particle cloud
+        const count = 160;
+        const pos = new Float32Array(count * 3);
+        for (let i = 0; i < count; i++) {
+          pos[i * 3] = (Math.random() - 0.5) * 20;
+          pos[i * 3 + 1] = (Math.random() - 0.5) * 14;
+          pos[i * 3 + 2] = (Math.random() - 0.5) * 10 - 2;
+        }
+        const pGeo = new THREE.BufferGeometry();
+        pGeo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+        const pMat = new THREE.PointsMaterial({
+          color: 0x10B981,
+          size: 0.055,
+          transparent: true,
+          opacity: 0.35
+        });
+        const points = new THREE.Points(pGeo, pMat);
+        scene.add(points);
+
+        window.addEventListener('resize', () => {
+          camera.aspect = window.innerWidth / window.innerHeight;
+          camera.updateProjectionMatrix();
+          renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        function animate() {
+          requestAnimationFrame(animate);
+          torus.rotation.x += 0.0012;
+          torus.rotation.y += 0.0018;
+          points.rotation.y -= 0.0005;
+          renderer.render(scene, camera);
+        }
+        animate();
+      } catch (_) {
+        // Gracefully degrade if WebGL is unavailable in headless environments
+      }
+    }
+
+    // =========================================================================
+    // 10. SCROLL PROGRESS BAR & BOOTSTRAP
+    // =========================================================================
+    window.addEventListener('scroll', () => {
+      const h = document.documentElement;
+      const max = h.scrollHeight - h.clientHeight;
+      const pct = max > 0 ? (h.scrollTop / max) * 100 : 0;
+      const bar = document.getElementById('scrollProgress');
+      if (bar) bar.style.width = `${pct}%`;
+    }, { passive: true });
+
+    document.addEventListener('DOMContentLoaded', () => {
+      loadProgress();
+      updateProgressUI();
+      renderSidebar();
+      renderCurrentPage();
+      initThreeBg();
+    });
+  </script>
+</body>
+</html>

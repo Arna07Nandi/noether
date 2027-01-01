@@ -1,0 +1,68 @@
+{
+  "hardware": {
+    "platform": "Linux-6.12.105+-x86_64-with-glibc2.36",
+    "python": "3.11.2",
+    "gcc": "gcc (Debian 12.2.0-14+deb12u1) 12.2.0",
+    "flags": "-std=c99 -O2 -lm (Noether C99) vs -std=c++17 -O2 (Strong C++17)"
+  },
+  "static_verification": {
+    "total_cases": 15,
+    "total_bugs": 12,
+    "noether_v02": {
+      "TP": 12,
+      "FP": 0,
+      "TN": 3,
+      "FN": 0,
+      "precision": 1.0,
+      "recall": 1.0
+    },
+    "strong_cpp17_static_recall": "5/12 (41.7%)",
+    "raw_cpp17_static_recall": "0/12 (0.0%)",
+    "python_static_recall": "0/12 (0.0%)"
+  },
+  "performance_and_monitoring": {
+    "steps": 200000,
+    "trials": 5,
+    "noether_compile_ms": 147.46,
+    "strong_cpp17_compile_ms": 259.43,
+    "noether_monitor_on": {
+      "median_ms": 23.83,
+      "min_ms": 23.71,
+      "max_ms": 24.29,
+      "binary_bytes": 20784,
+      "first_line": "Flagship Manipulator Final Hamiltonian (J): 1.237161"
+    },
+    "noether_monitor_off": {
+      "median_ms": 19.87,
+      "min_ms": 19.8,
+      "max_ms": 19.97,
+      "binary_bytes": 20728,
+      "first_line": "Flagship Manipulator Final Hamiltonian (J): 1.237161"
+    },
+    "strong_cpp17_O2": {
+      "median_ms": 13.55,
+      "min_ms": 13.49,
+      "max_ms": 13.82,
+      "binary_bytes": 20440,
+      "first_line": "Flagship Manipulator Final Hamiltonian (J): 1.237161"
+    },
+    "monitoring_overhead_pct": 19.93
+  },
+  "analytical_numerical": {
+    "oscillator_exact_E": 2.0,
+    "oscillator_T100s_dt0.05s": {
+      "symplectic_E": 1.996558,
+      "symplectic_err": 0.003441999999999945,
+      "rk4_E": 1.999945,
+      "rk4_err": 5.499999999991623e-05,
+      "implicit_midpoint_E": 2.0,
+      "implicit_midpoint_err": 0.0
+    },
+    "stiff_rc_tau1ms_dt10ms": {
+      "exact_E": 9.575847983570029e-177,
+      "implicit_midpoint_E": 0.0,
+      "rk4_exploded": true,
+      "rk4_E": 1.7975855311655817e+96
+    }
+  }
+}

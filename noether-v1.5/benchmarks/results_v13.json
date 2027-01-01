@@ -1,0 +1,28 @@
+{
+  "noether_version": "1.3.0",
+  "method": "in-process clock_gettime(CLOCK_MONOTONIC), freestanding -O2 -ffreestanding -Wall -Wextra -Werror",
+  "platform": "Linux-6.12.105+-x86_64-with-glibc2.36",
+  "python_version": "3.11.2",
+  "hil_benchmarks": [
+    {
+      "example": "v11_dc_servo_plant.nth",
+      "hybrid": "DCServo",
+      "dt_s": 0.0002,
+      "steps_per_run": 20000,
+      "embedded_obj_bytes": 12896,
+      "euler_ns_per_step": 15.97,
+      "rk4_ns_per_step": 67.62,
+      "radau_ns_per_step": 417.49
+    },
+    {
+      "example": "v13_embedded_hil_stiff_plant.nth",
+      "hybrid": "StiffThermalDamper",
+      "dt_s": 0.001,
+      "steps_per_run": 20000,
+      "embedded_obj_bytes": 7832,
+      "euler_ns_per_step": 11.53,
+      "rk4_ns_per_step": 42.04,
+      "radau_ns_per_step": 132.21
+    }
+  ]
+}

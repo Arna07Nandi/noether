@@ -1,0 +1,916 @@
+"""Static Type, Rational SI Dimensional, 3D SO(3) Frame, Port-Conjugacy,
+Linear Conservation, Symbolic Lie-Derivative Balance, and Integrator Compatibility Checker (v0.2)."""
+from __future__ import annotations
+from dataclasses import dataclass
+from fractions import Fraction
+from typing import Dict, List, Optional, Set, Tuple
+from . import ast_nodes as ast
+from .conservation import ConservationProofResult, verify_hybrid_balance
+from .diagnostics import NoetherError, Span
+from .dimensions import (
+    DIM_J, DIM_M, DIM_ONE, DIM_RAD, DIM_S, DIM_W,
+    Dimension, UNIT_TABLE, is_power_conjugate,
+)
+from .numerics import analyze_integrator_compatibility
+from .verification import VerificationReport
+
+
+@dataclass(frozen=True)
+class NType:
+    pass
+
+@dataclass(frozen=True)
+class PrimType(NType):
+    name: str
+    def __str__(self) -> str: return self.name
+
+@dataclass(frozen=True)
+class QuantityType(NType):
+    dim: Dimension
+    def __str__(self) -> str: return f"Quantity<{self.dim}>"
+
+@dataclass(frozen=True)
+class Vec3Type(NType):
+    dim: Dimension
+    frame: str
+    def __str__(self) -> str: return f"Vec3<{self.dim}, {self.frame}>"
+
+@dataclass(frozen=True)
+class TransformType(NType):
+    from_frame: str
+    to_frame: str
+    def __str__(self) -> str: return f"Transform<{self.from_frame} -> {self.to_frame}>"
+
+@dataclass(frozen=True)
+class ConservedType(NType):
+    dim: Dimension
+    def __str__(self) -> str: return f"conserved<{self.dim}>"
+
+@dataclass(frozen=True)
+class Tuple2Type(NType):
+    first: NType
+    second: NType
+    def __str__(self) -> str: return f"({self.first}, {self.second})"
+
+@dataclass(frozen=True)
+class ResultType(NType):
+    ok_type: NType
+    err_type: NType
+    def __str__(self) -> str: return f"Result<{self.ok_type}, {self.err_type}>"
+
+@dataclass(frozen=True)
+class ListType(NType):
+    elem_type: NType
+    def __str__(self) -> str: return f"[{self.elem_type}]"
+
+@dataclass(frozen=True)
+class StructType(NType):
+    name: str
+    def __str__(self) -> str: return self.name
+
+@dataclass(frozen=True)
+class AnyType(NType):
+    def __str__(self) -> str: return "any"
+
+
+T_F64  = PrimType("f64")
+T_I64  = PrimType("i64")
+T_BOOL = PrimType("bool")
+T_STR  = PrimType("str")
+T_VOID = PrimType("void")
+T_QUAT = PrimType("Quat")
+T_ANY  = AnyType()
+
+
+def types_compatible(expected: NType, actual: NType) -> bool:
+    if expected == actual:
+        return True
+    if isinstance(expected, AnyType) or isinstance(actual, AnyType):
+        return True
+    if isinstance(expected, QuantityType) and expected.dim.is_dimensionless() and actual == T_F64:
+        return True
+    if isinstance(actual, QuantityType) and actual.dim.is_dimensionless() and expected == T_F64:
+        return True
+    if isinstance(expected, ResultType) and isinstance(actual, ResultType):
+        return types_compatible(expected.ok_type, actual.ok_type) and types_compatible(expected.err_type, actual.err_type)
+    if isinstance(expected, ListType) and isinstance(actual, ListType):
+        return types_compatible(expected.elem_type, actual.elem_type)
+    return False
+
+
+def eval_dim_expr(d: ast.DimExpr) -> Tuple[Dimension, float]:
+    if isinstance(d, ast.DimOne):
+        return DIM_ONE, 1.0
+    if isinstance(d, ast.DimUnit):
+        if d.name not in UNIT_TABLE:
+            raise NoetherError(
+                "DimensionError",
+                f"Unknown physical unit '{d.name}'",
+                d.span,
+                hint="Use SI base/derived units like m, kg, s, A, K, rad, N, J, W, V, Ohm, C, ms, cm, deg, kW.",
+            )
+        spec = UNIT_TABLE[d.name]
+        return spec.dim, spec.scale
+    if isinstance(d, ast.DimPow):
+        base_dim, base_scale = eval_dim_expr(d.base)
+        return base_dim ** d.exp, base_scale ** d.exp
+    if isinstance(d, ast.DimFracPow):
+        if d.den <= 0:
+            raise NoetherError("DimensionError", f"Rational exponent denominator must be positive, got {d.den}", d.span)
+        base_dim, base_scale = eval_dim_expr(d.base)
+        frac = Fraction(d.num, d.den)
+        return base_dim ** frac, base_scale ** float(frac)
+    if isinstance(d, ast.DimBinOp):
+        ld, ls = eval_dim_expr(d.left)
+        rd, rs = eval_dim_expr(d.right)
+        if d.op == "*":
+            return ld * rd, ls * rs
+        if d.op == "/":
+            return ld / rd, ls / rs
+    raise NoetherError("DimensionError", "Invalid dimension expression", d.span)
+
+
+@dataclass
+class VarInfo:
+    name: str
+    ntype: NType
+    mutable: bool
+    span: Span
+    consumed: bool = False
+    consumed_at: Optional[Span] = None
+
+
+class TypeChecker:
+    def __init__(self) -> None:
+        self.frames: Set[str] = set()
+        self.ports: Dict[str, Tuple[Dimension, Dimension]] = {}
+        self.structs: Dict[str, Dict[str, NType]] = {}
+        self.functions: Dict[str, Tuple[List[Tuple[str, NType]], NType]] = {}
+        self.hybrids: Dict[str, ast.HybridDecl] = {}
+        self.scopes: List[Dict[str, VarInfo]] = [{}]
+        self.fn_scope_base: int = 0
+        self.in_loop_depth: int = 0
+        self.current_ret_type: Optional[NType] = None
+        self.expr_types: Dict[int, NType] = {}
+        self.unit_scales: Dict[int, float] = {}
+        self.balance_proofs: Dict[Tuple[str, str], ConservationProofResult] = {}
+        self.report: VerificationReport = VerificationReport(file="<input>")
+        # LSP metadata
+        self.symbol_defs: Dict[str, Span] = {}
+        self.hover_info: Dict[str, str] = {}
+
+    def resolve_type_expr(self, t: ast.TypeExpr) -> NType:
+        if isinstance(t, ast.SimpleType):
+            if t.name in ("f64", "i64", "bool", "str", "void", "Quat"):
+                return PrimType(t.name)
+            if t.name in self.structs:
+                return StructType(t.name)
+            raise NoetherError("TypeError", f"Unknown type '{t.name}'", t.span)
+        if isinstance(t, ast.QuantityTypeExpr):
+            dim, _ = eval_dim_expr(t.dim)
+            return QuantityType(dim)
+        if isinstance(t, ast.Vec3TypeExpr):
+            dim, _ = eval_dim_expr(t.dim)
+            if t.frame not in self.frames:
+                raise NoetherError(
+                    "FrameError",
+                    f"Undeclared coordinate frame '{t.frame}'",
+                    t.span,
+                    hint=f"Declare `frame {t.frame};` at top level before using it.",
+                )
+            return Vec3Type(dim, t.frame)
+        if isinstance(t, ast.TransformTypeExpr):
+            for f in (t.from_frame, t.to_frame):
+                if f not in self.frames:
+                    raise NoetherError("FrameError", f"Undeclared coordinate frame '{f}'", t.span)
+            return TransformType(t.from_frame, t.to_frame)
+        if isinstance(t, ast.ConservedTypeExpr):
+            dim, _ = eval_dim_expr(t.dim)
+            return ConservedType(dim)
+        if isinstance(t, ast.ResultTypeExpr):
+            return ResultType(self.resolve_type_expr(t.ok_type), self.resolve_type_expr(t.err_type))
+        if isinstance(t, ast.ListTypeExpr):
+            elem = self.resolve_type_expr(t.elem_type)
+            if isinstance(elem, ConservedType):
+                raise NoetherError("ConservationError", "Dynamic lists of `conserved<Dim>` are disallowed to guarantee static linearity.", t.span)
+            return ListType(elem)
+        raise NoetherError("TypeError", "Invalid type expression", t.span)
+
+    def push_scope(self) -> None:
+        self.scopes.append({})
+
+    def pop_scope(self, closing_span: Span) -> None:
+        scope = self.scopes.pop()
+        for v in scope.values():
+            if isinstance(v.ntype, ConservedType) and not v.consumed:
+                raise NoetherError(
+                    "ConservationError",
+                    f"Conserved physical quantity '{v.name}' of type {v.ntype} was silently dropped at end of scope (linear ownership violation!)",
+                    v.span,
+                    hint=f"Transfer '{v.name}', merge it, return it, or explicitly call `dissipate({v.name});`.",
+                )
+
+    def define_var(self, name: str, ntype: NType, mutable: bool, span: Span) -> None:
+        self.scopes[-1][name] = VarInfo(name=name, ntype=ntype, mutable=mutable, span=span)
+        self.hover_info[name] = f"variable `{name}`: `{ntype}`"
+        if name not in self.symbol_defs:
+            self.symbol_defs[name] = span
+
+    def lookup_var(self, name: str, span: Span) -> Tuple[VarInfo, int]:
+        for idx in range(len(self.scopes) - 1, -1, -1):
+            if name in self.scopes[idx]:
+                return self.scopes[idx][name], idx
+        raise NoetherError("NameError", f"Undefined identifier '{name}'", span)
+
+    def consume_if_linear(self, expr: ast.Expr, borrow: bool = False) -> None:
+        if not isinstance(expr, ast.VarExpr):
+            return
+        v, scope_idx = self.lookup_var(expr.name, expr.span)
+        if not isinstance(v.ntype, ConservedType):
+            return
+        if v.consumed:
+            raise NoetherError(
+                "ConservationError",
+                f"Conserved quantity '{v.name}' ({v.ntype}) has already been consumed — duplicating physical quantities violates linear ownership!",
+                expr.span,
+                hint=f"'{v.name}' was previously consumed at line {v.consumed_at.line if v.consumed_at else '?'}. Use `split()` to divide or `measure()` to borrow.",
+            )
+        if not borrow:
+            if self.in_loop_depth > 0 and scope_idx < len(self.scopes) - 1:
+                raise NoetherError("ConservationError", f"Cannot consume outer conserved quantity '{v.name}' inside a loop body.", expr.span)
+            v.consumed = True
+            v.consumed_at = expr.span
+
+    def snapshot_linear_state(self) -> Dict[Tuple[int, str], Tuple[bool, Optional[Span]]]:
+        snap: Dict[Tuple[int, str], Tuple[bool, Optional[Span]]] = {}
+        for idx, sc in enumerate(self.scopes):
+            for name, v in sc.items():
+                if isinstance(v.ntype, ConservedType):
+                    snap[(idx, name)] = (v.consumed, v.consumed_at)
+        return snap
+
+    def restore_linear_state(self, snap: Dict[Tuple[int, str], Tuple[bool, Optional[Span]]]) -> None:
+        for (idx, name), (consumed, at) in snap.items():
+            if idx < len(self.scopes) and name in self.scopes[idx]:
+                self.scopes[idx][name].consumed = consumed
+                self.scopes[idx][name].consumed_at = at
+
+    def check_program(self, prog: ast.Program) -> None:
+        self.report = VerificationReport(file=prog.file)
+        for item in prog.items:
+            if isinstance(item, ast.FrameDecl):
+                self.frames.add(item.name)
+                self.symbol_defs[item.name] = item.span
+                self.hover_info[item.name] = f"coordinate frame `{item.name}` (nominal 3D SO(3) reference frame)"
+            elif isinstance(item, ast.PortDecl):
+                edim, _ = eval_dim_expr(item.effort_dim)
+                fdim, _ = eval_dim_expr(item.flow_dim)
+                if not is_power_conjugate(edim, fdim):
+                    prod = edim * fdim
+                    raise NoetherError(
+                        "PortConjugacyError",
+                        f"Port '{item.name}' is not power-conjugate: effort ({edim}) * flow ({fdim}) = {prod}, expected Power W (kg*m^2/s^3).",
+                        item.span,
+                    )
+                self.ports[item.name] = (edim, fdim)
+                self.symbol_defs[item.name] = item.span
+                self.hover_info[item.name] = f"port `{item.name}` {{ effort: {edim}, flow: {fdim} }} [effort*flow == W]"
+                self.report.proven_static.append(f"Port '{item.name}': power-conjugacy ({edim} * {fdim} == W).")
+            elif isinstance(item, ast.StructDecl):
+                self.structs[item.name] = {}
+                self.symbol_defs[item.name] = item.span
+
+        for item in prog.items:
+            if isinstance(item, ast.StructDecl):
+                fmap: Dict[str, NType] = {}
+                for fname, ftype_expr in item.fields:
+                    ft = self.resolve_type_expr(ftype_expr)
+                    if isinstance(ft, ConservedType):
+                        raise NoetherError("ConservationError", "Struct fields cannot hold linear `conserved` values in v0.2.", item.span)
+                    fmap[fname] = ft
+                self.structs[item.name] = fmap
+                self.hover_info[item.name] = f"struct `{item.name}` {{ {', '.join(f'{k}: {v}' for k, v in fmap.items())} }}"
+
+        for item in prog.items:
+            if isinstance(item, ast.FnDecl):
+                params = [(p.name, self.resolve_type_expr(p.type_expr)) for p in item.params]
+                ret = self.resolve_type_expr(item.return_type) if item.return_type else T_VOID
+                self.functions[item.name] = (params, ret)
+                self.symbol_defs[item.name] = item.span
+                self.hover_info[item.name] = f"fn `{item.name}`({', '.join(f'{k}: {v}' for k, v in params)}) -> {ret}"
+            elif isinstance(item, ast.HybridDecl):
+                self.hybrids[item.name] = item
+                self.symbol_defs[item.name] = item.span
+                self.hover_info[item.name] = f"hybrid system `{item.name}` ({len(item.ders)} ODEs, {len(item.balances)} balance contracts)"
+
+        for item in prog.items:
+            if isinstance(item, ast.FnDecl):
+                self.check_fn(item)
+            elif isinstance(item, ast.HybridDecl):
+                self.check_hybrid(item)
+            elif isinstance(item, ast.Stmt):
+                self.check_stmt(item)
+
+        self.pop_scope(Span(prog.file, 1, 1, 1))
+        self.scopes.append({})
+        self.report.proven_static.insert(0, "SI dimensional consistency (exact rational exponents) & compile-time unit scaling.")
+        if self.frames:
+            self.report.proven_static.insert(1, f"Nominal 3D coordinate-frame safety across frames: {', '.join(sorted(self.frames))}.")
+        self.report.proven_static.insert(2, "Strict linear resource ownership (`conserved<Dim>` use-count == 1 across all control-flow & early-return paths).")
+
+    def check_fn(self, fn: ast.FnDecl) -> None:
+        params, ret = self.functions[fn.name]
+        prev_ret = self.current_ret_type
+        prev_base = self.fn_scope_base
+        self.current_ret_type = ret
+        self.push_scope()
+        self.fn_scope_base = len(self.scopes) - 1
+        for (pname, ptype), pnode in zip(params, fn.params):
+            self.define_var(pname, ptype, mutable=False, span=pnode.span)
+        for st in fn.body:
+            self.check_stmt(st)
+        self.pop_scope(fn.span)
+        self.current_ret_type = prev_ret
+        self.fn_scope_base = prev_base
+
+    def check_hybrid(self, h: ast.HybridDecl) -> None:
+        self.push_scope()
+        states: Dict[str, NType] = {}
+        for v in h.vars:
+            vt = self.resolve_type_expr(v.type_expr)
+            init_t = self.check_expr(v.init)
+            if not types_compatible(vt, init_t):
+                raise NoetherError("TypeError", f"Hybrid {v.kind} '{v.name}' declared as {vt}, initialized with {init_t}", v.span)
+            self.define_var(v.name, vt, mutable=(v.kind in ("state", "input")), span=v.span)
+            if v.kind == "state":
+                states[v.name] = vt
+        self.define_var("t", QuantityType(DIM_S), mutable=False, span=h.span)
+
+        for d in h.ders:
+            if d.state_name not in states:
+                raise NoetherError("HybridError", f"'der {d.state_name}' refers to undeclared state '{d.state_name}'", d.span)
+            st_type = states[d.state_name]
+            rhs_t = self.check_expr(d.rhs)
+            expected_der = QuantityType(st_type.dim / DIM_S) if isinstance(st_type, QuantityType) else QuantityType(DIM_ONE / DIM_S)
+            if not types_compatible(expected_der, rhs_t):
+                raise NoetherError("DerivativeDimensionError", f"Derivative 'der {d.state_name}' must have dimension {expected_der}, got {rhs_t}", d.span)
+        self.report.proven_static.append(f"Hybrid '{h.name}': all {len(h.ders)} ODE derivative dimensions match dim(state)/s.")
+
+        if h.energy_expr is not None:
+            et = self.check_expr(h.energy_expr)
+            if not types_compatible(QuantityType(DIM_J), et):
+                raise NoetherError("EnergyDimensionError", f"Hybrid 'energy' Hamiltonian must have dimension J (kg*m^2/s^2), got {et}", h.energy_expr.span)
+
+        # Phase 2: Physical Conservation Balance Contracts
+        for bal in h.balances:
+            for lbl, ex in (("in", bal.in_expr), ("out", bal.out_expr), ("loss", bal.loss_expr), ("tol", bal.tol_expr)):
+                bt = self.check_expr(ex)
+                if not types_compatible(QuantityType(DIM_W), bt):
+                    raise NoetherError(
+                        "DimensionError",
+                        f"Balance '{bal.name}' field '{lbl}' must have dimension Power W (kg*m^2/s^3), got {bt}",
+                        ex.span,
+                    )
+            proof = verify_hybrid_balance(h, bal, self.unit_scales)
+            self.balance_proofs[(h.name, bal.name)] = proof
+            if proof.status == "DISPROVEN_STATIC":
+                raise NoetherError(
+                    "ConservationContractError",
+                    f"Hybrid '{h.name}' balance contract '{bal.name}' FAILED static Lie-derivative verification: {proof.detail}",
+                    bal.span,
+                    hint="Check signs of damping/dissipation, missing back-EMF/coupling terms, or parameter reciprocity (e.g., Kt == Ke).",
+                )
+            elif proof.status == "PROVEN_STATIC":
+                self.report.proven_static.append(f"Hybrid '{h.name}' balance '{bal.name}': {proof.detail}")
+                self.report.monitored_runtime.append(f"Hybrid '{h.name}' balance '{bal.name}': discrete-step numerical residual monitored against `tol` to detect step-size discretization error.")
+            else:
+                self.report.monitored_runtime.append(f"Hybrid '{h.name}' balance '{bal.name}': {proof.detail}")
+
+        if h.tick is not None:
+            pt = self.check_expr(h.tick.period)
+            if not types_compatible(QuantityType(DIM_S), pt):
+                raise NoetherError("TimeDimensionError", f"'tick every' period must have dimension s (time), got {pt}", h.tick.span)
+            self.push_scope()
+            for st in h.tick.body:
+                self.check_stmt(st)
+            self.pop_scope(h.tick.span)
+
+        for idx, inv in enumerate(h.invariants):
+            it = self.check_expr(inv)
+            if it != T_BOOL:
+                raise NoetherError("TypeError", f"Hybrid 'invariant' must be bool, got {it}", inv.span)
+            self.report.monitored_runtime.append(f"Hybrid '{h.name}' invariant #{idx + 1} checked at every discrete step.")
+
+        self.pop_scope(h.span)
+
+    def check_stmt(self, st: ast.Stmt) -> None:
+        if isinstance(st, ast.LetStmt):
+            vt = self.check_expr(st.value)
+            if st.type_annot is not None:
+                ann = self.resolve_type_expr(st.type_annot)
+                if not types_compatible(ann, vt):
+                    raise NoetherError("TypeError", f"Cannot assign {vt} to '{st.name}' of declared type {ann}", st.span)
+                vt = ann
+            self.define_var(st.name, vt, mutable=st.mutable, span=st.span)
+            return
+
+        if isinstance(st, ast.LetTupleStmt):
+            vt = self.check_expr(st.value)
+            if not isinstance(vt, Tuple2Type):
+                raise NoetherError("TypeError", f"Tuple destructuring requires a 2-tuple (e.g., from split()), got {vt}", st.span)
+            self.define_var(st.names[0], vt.first, mutable=False, span=st.span)
+            self.define_var(st.names[1], vt.second, mutable=False, span=st.span)
+            return
+
+        if isinstance(st, ast.AssignStmt):
+            if isinstance(st.target, ast.VarExpr):
+                v, _ = self.lookup_var(st.target.name, st.target.span)
+                if not v.mutable:
+                    raise NoetherError("MutabilityError", f"Cannot assign to immutable variable '{v.name}'", st.span)
+                if isinstance(v.ntype, ConservedType):
+                    raise NoetherError("ConservationError", f"Cannot overwrite conserved variable '{v.name}'", st.span)
+                rhs_t = self.check_expr(st.value)
+                if not types_compatible(v.ntype, rhs_t):
+                    raise NoetherError("TypeError", f"Cannot assign {rhs_t} to '{v.name}' of type {v.ntype}", st.span)
+            else:
+                tgt_t = self.check_expr(st.target)
+                rhs_t = self.check_expr(st.value)
+                if not types_compatible(tgt_t, rhs_t):
+                    raise NoetherError("TypeError", f"Cannot assign {rhs_t} to target of type {tgt_t}", st.span)
+            return
+
+        if isinstance(st, ast.IfStmt):
+            ct = self.check_expr(st.cond)
+            if ct != T_BOOL:
+                raise NoetherError("TypeError", f"'if' condition must be bool, got {ct}", st.cond.span)
+            before = self.snapshot_linear_state()
+            self.push_scope()
+            then_returns = False
+            for s in st.then_block:
+                self.check_stmt(s)
+                if isinstance(s, ast.ReturnStmt):
+                    then_returns = True
+            self.pop_scope(st.span)
+            after_then = self.snapshot_linear_state()
+
+            self.restore_linear_state(before)
+            else_returns = False
+            if st.else_block is not None:
+                self.push_scope()
+                for s in st.else_block:
+                    self.check_stmt(s)
+                    if isinstance(s, ast.ReturnStmt):
+                        else_returns = True
+                self.pop_scope(st.span)
+            after_else = self.snapshot_linear_state()
+
+            if not then_returns and not else_returns:
+                for key in before:
+                    if after_then.get(key, (False, None))[0] != after_else.get(key, (False, None))[0]:
+                        _, vname = key
+                        raise NoetherError(
+                            "ConservationError",
+                            f"Conserved quantity '{vname}' is consumed in one branch of `if/else` but not the other!",
+                            st.span,
+                        )
+            return
+
+        if isinstance(st, ast.WhileStmt):
+            ct = self.check_expr(st.cond)
+            if ct != T_BOOL:
+                raise NoetherError("TypeError", f"'while' condition must be bool, got {ct}", st.cond.span)
+            self.in_loop_depth += 1
+            self.push_scope()
+            for s in st.body:
+                self.check_stmt(s)
+            self.pop_scope(st.span)
+            self.in_loop_depth -= 1
+            return
+
+        if isinstance(st, ast.ForStmt):
+            st_t = self.check_expr(st.start)
+            en_t = self.check_expr(st.end)
+            if st_t != T_I64 or en_t != T_I64:
+                raise NoetherError("TypeError", f"'for' range bounds must be i64, got {st_t}..{en_t}", st.span)
+            self.in_loop_depth += 1
+            self.push_scope()
+            self.define_var(st.var, T_I64, mutable=False, span=st.span)
+            for s in st.body:
+                self.check_stmt(s)
+            self.pop_scope(st.span)
+            self.in_loop_depth -= 1
+            return
+
+        if isinstance(st, ast.ReturnStmt):
+            rt = T_VOID if st.value is None else self.check_expr(st.value)
+            if self.current_ret_type is not None and not types_compatible(self.current_ret_type, rt):
+                raise NoetherError("TypeError", f"Function expects return type {self.current_ret_type}, got {rt}", st.span)
+            # Fix W6: Verify NO unconsumed conserved variables remain live in active function scopes on early return!
+            for idx in range(self.fn_scope_base, len(self.scopes)):
+                for v in self.scopes[idx].values():
+                    if isinstance(v.ntype, ConservedType) and not v.consumed:
+                        raise NoetherError(
+                            "ConservationError",
+                            f"Early `return` leaks unconsumed conserved quantity '{v.name}' ({v.ntype})!",
+                            st.span,
+                            hint=f"Consume or `dissipate({v.name});` before returning.",
+                        )
+            return
+
+        if isinstance(st, ast.ExprStmt):
+            t = self.check_expr(st.expr)
+            if isinstance(t, ConservedType):
+                raise NoetherError("ConservationError", f"Unused conserved expression of type {t} cannot be discarded!", st.span)
+            return
+
+    def check_expr(self, expr: ast.Expr, borrow_linear: bool = False) -> NType:
+        t = self._check_expr_inner(expr, borrow_linear=borrow_linear)
+        self.expr_types[id(expr)] = t
+        return t
+
+    def _check_expr_inner(self, expr: ast.Expr, borrow_linear: bool = False) -> NType:
+        if isinstance(expr, ast.IntLit): return T_I64
+        if isinstance(expr, ast.FloatLit): return T_F64
+        if isinstance(expr, ast.BoolLit): return T_BOOL
+        if isinstance(expr, ast.StrLit): return T_STR
+        if isinstance(expr, ast.VarExpr):
+            v, _ = self.lookup_var(expr.name, expr.span)
+            self.consume_if_linear(expr, borrow=borrow_linear)
+            return v.ntype
+
+        if isinstance(expr, ast.UnitAnnotExpr):
+            dim, scale = eval_dim_expr(expr.dim)
+            self.unit_scales[id(expr)] = scale
+            inner_t = self.check_expr(expr.expr)
+            if expr.frame is not None:
+                if expr.frame not in self.frames:
+                    raise NoetherError("FrameError", f"Undeclared coordinate frame '{expr.frame}'", expr.span)
+                if isinstance(inner_t, Vec3Type):
+                    return Vec3Type(dim, expr.frame)
+                raise NoetherError("TypeError", f"Frame annotation '@ {expr.frame}' applies to vec3(...), got {inner_t}", expr.span)
+            if inner_t in (T_F64, T_I64):
+                return QuantityType(dim)
+            if isinstance(inner_t, QuantityType) and inner_t.dim.is_dimensionless():
+                return QuantityType(dim)
+            raise NoetherError("DimensionError", f"Cannot attach unit [{dim}] to expression of type {inner_t}", expr.span)
+
+        if isinstance(expr, ast.UnaryOp):
+            ot = self.check_expr(expr.operand)
+            if expr.op == "!":
+                if ot != T_BOOL:
+                    raise NoetherError("TypeError", f"Logical '!' requires bool, got {ot}", expr.span)
+                return T_BOOL
+            if expr.op == "-":
+                if isinstance(ot, (QuantityType, Vec3Type)) or ot in (T_F64, T_I64):
+                    return ot
+                raise NoetherError("TypeError", f"Unary '-' not supported on {ot}", expr.span)
+
+        if isinstance(expr, ast.BinOp):
+            lt = self.check_expr(expr.left)
+            rt = self.check_expr(expr.right)
+            op = expr.op
+            if op in ("&&", "||"):
+                if lt != T_BOOL or rt != T_BOOL:
+                    raise NoetherError("TypeError", f"Operator '{op}' requires bool operands", expr.span)
+                return T_BOOL
+            if op in ("+", "-"):
+                if lt == T_STR and rt == T_STR and op == "+": return T_STR
+                if lt == T_I64 and rt == T_I64: return T_I64
+                if lt == T_F64 and rt == T_F64: return T_F64
+                if isinstance(lt, QuantityType) and isinstance(rt, QuantityType):
+                    if lt.dim != rt.dim:
+                        raise NoetherError("DimensionMismatchError", f"Cannot apply '{op}' to incompatible dimensions: {lt.dim} and {rt.dim}", expr.span)
+                    return lt
+                if isinstance(lt, Vec3Type) and isinstance(rt, Vec3Type):
+                    if lt.frame != rt.frame:
+                        raise NoetherError("FrameMismatchError", f"Cannot apply '{op}' to vectors in different frames: '{lt.frame}' vs '{rt.frame}'", expr.span)
+                    if lt.dim != rt.dim:
+                        raise NoetherError("DimensionMismatchError", f"Cannot apply '{op}' to Vec3 with different dimensions: {lt.dim} vs {rt.dim}", expr.span)
+                    return lt
+                raise NoetherError("TypeError", f"Cannot apply '{op}' to {lt} and {rt}", expr.span)
+            if op == "*":
+                if lt == T_I64 and rt == T_I64: return T_I64
+                if lt == T_F64 and rt == T_F64: return T_F64
+                if isinstance(lt, QuantityType) and isinstance(rt, QuantityType):
+                    prod = lt.dim * rt.dim
+                    if prod.without_rad() == DIM_W and prod.exps[7] == Fraction(1):
+                        prod = DIM_W
+                    return T_F64 if prod.is_dimensionless() else QuantityType(prod)
+                if isinstance(lt, QuantityType) and rt in (T_F64, T_I64): return lt
+                if lt in (T_F64, T_I64) and isinstance(rt, QuantityType): return rt
+                if isinstance(lt, Vec3Type) and rt in (T_F64, T_I64): return lt
+                if lt in (T_F64, T_I64) and isinstance(rt, Vec3Type): return rt
+                if isinstance(lt, Vec3Type) and isinstance(rt, QuantityType): return Vec3Type(lt.dim * rt.dim, lt.frame)
+                if isinstance(lt, QuantityType) and isinstance(rt, Vec3Type): return Vec3Type(lt.dim * rt.dim, rt.frame)
+                raise NoetherError("TypeError", f"Cannot multiply {lt} and {rt}", expr.span)
+            if op == "/":
+                if lt == T_I64 and rt == T_I64: return T_I64
+                if lt == T_F64 and rt == T_F64: return T_F64
+                if isinstance(lt, QuantityType) and isinstance(rt, QuantityType):
+                    q = lt.dim / rt.dim
+                    return T_F64 if q.is_dimensionless() else QuantityType(q)
+                if isinstance(lt, QuantityType) and rt in (T_F64, T_I64): return lt
+                if lt in (T_F64, T_I64) and isinstance(rt, QuantityType): return QuantityType(DIM_ONE / rt.dim)
+                if isinstance(lt, Vec3Type) and rt in (T_F64, T_I64): return lt
+                if isinstance(lt, Vec3Type) and isinstance(rt, QuantityType): return Vec3Type(lt.dim / rt.dim, lt.frame)
+                raise NoetherError("TypeError", f"Cannot divide {lt} by {rt}", expr.span)
+            if op == "%":
+                if lt == T_I64 and rt == T_I64: return T_I64
+                raise NoetherError("TypeError", f"Modulo '%' requires i64 operands", expr.span)
+            if op in ("<", "<=", ">", ">=", "==", "!="):
+                if types_compatible(lt, rt): return T_BOOL
+                if isinstance(lt, QuantityType) and isinstance(rt, QuantityType):
+                    raise NoetherError("DimensionMismatchError", f"Cannot compare incompatible dimensions: {lt.dim} {op} {rt.dim}", expr.span)
+                if isinstance(lt, Vec3Type) and isinstance(rt, Vec3Type) and lt.frame != rt.frame:
+                    raise NoetherError("FrameMismatchError", f"Cannot compare vectors in different frames: '{lt.frame}' vs '{rt.frame}'", expr.span)
+                raise NoetherError("TypeError", f"Cannot compare {lt} and {rt}", expr.span)
+
+        if isinstance(expr, ast.ListLit):
+            if not expr.elements: return ListType(T_ANY)
+            first_t = self.check_expr(expr.elements[0])
+            for el in expr.elements[1:]:
+                et = self.check_expr(el)
+                if not types_compatible(first_t, et):
+                    raise NoetherError("TypeError", f"List elements must match: {first_t} vs {et}", el.span)
+            return ListType(first_t)
+
+        if isinstance(expr, ast.IndexExpr):
+            ot = self.check_expr(expr.obj)
+            it = self.check_expr(expr.index)
+            if it != T_I64: raise NoetherError("TypeError", f"Index must be i64, got {it}", expr.index.span)
+            if isinstance(ot, ListType): return ot.elem_type
+            raise NoetherError("TypeError", f"Cannot index into non-list type {ot}", expr.span)
+
+        if isinstance(expr, ast.StructLit):
+            if expr.name not in self.structs:
+                raise NoetherError("TypeError", f"Unknown struct '{expr.name}'", expr.span)
+            schema = self.structs[expr.name]
+            provided = {}
+            for fname, fexpr in expr.fields:
+                if fname not in schema:
+                    raise NoetherError("TypeError", f"Struct '{expr.name}' has no field '{fname}'", fexpr.span)
+                ft = self.check_expr(fexpr)
+                if not types_compatible(schema[fname], ft):
+                    raise NoetherError("TypeError", f"Field '{fname}' expects {schema[fname]}, got {ft}", fexpr.span)
+                provided[fname] = True
+            missing = [k for k in schema if k not in provided]
+            if missing:
+                raise NoetherError("TypeError", f"Missing fields in struct '{expr.name}': {', '.join(missing)}", expr.span)
+            return StructType(expr.name)
+
+        if isinstance(expr, ast.FieldAccess):
+            ot = self.check_expr(expr.obj)
+            if isinstance(ot, Vec3Type):
+                if expr.field in ("x", "y", "z"): return QuantityType(ot.dim)
+                raise NoetherError("TypeError", f"Vec3 has fields x, y, z; got '.{expr.field}'", expr.span)
+            if ot == T_QUAT:
+                if expr.field in ("w", "x", "y", "z"): return T_F64
+                raise NoetherError("TypeError", f"Quat has fields w, x, y, z; got '.{expr.field}'", expr.span)
+            if isinstance(ot, StructType):
+                schema = self.structs[ot.name]
+                if expr.field not in schema:
+                    raise NoetherError("TypeError", f"Struct '{ot.name}' has no field '{expr.field}'", expr.span)
+                return schema[expr.field]
+            raise NoetherError("TypeError", f"Cannot access field '.{expr.field}' on type {ot}", expr.span)
+
+        if isinstance(expr, ast.CallExpr):
+            return self.check_call(expr)
+
+        raise NoetherError("TypeError", f"Unsupported expression {type(expr).__name__}", expr.span)
+
+    def check_call(self, expr: ast.CallExpr) -> NType:
+        c = expr.callee
+        args = expr.args
+
+        if c == "print":
+            for a in args: self.check_expr(a, borrow_linear=True)
+            return T_VOID
+
+        if c in ("sin", "cos", "tan"):
+            if len(args) != 1: raise NoetherError("TypeError", f"'{c}' expects 1 argument", expr.span)
+            at = self.check_expr(args[0])
+            if at != T_F64 and not (isinstance(at, QuantityType) and (at.dim == DIM_RAD or at.dim.is_dimensionless())):
+                raise NoetherError("DimensionError", f"Trigonometric function '{c}' requires [rad] or dimensionless f64, got {at}", expr.span)
+            return T_F64
+
+        if c == "sqrt":
+            if len(args) != 1: raise NoetherError("TypeError", "'sqrt' expects 1 argument", expr.span)
+            at = self.check_expr(args[0])
+            if at == T_F64: return T_F64
+            if isinstance(at, QuantityType):
+                sdim = at.dim.sqrt()
+                return T_F64 if sdim.is_dimensionless() else QuantityType(sdim)
+            raise NoetherError("TypeError", f"'sqrt' expects f64 or Quantity, got {at}", expr.span)
+
+        if c == "abs":
+            if len(args) != 1: raise NoetherError("TypeError", "'abs' expects 1 argument", expr.span)
+            at = self.check_expr(args[0])
+            if at in (T_F64, T_I64) or isinstance(at, QuantityType): return at
+            raise NoetherError("TypeError", f"'abs' not supported on {at}", expr.span)
+
+        if c in ("min", "max"):
+            if len(args) != 2: raise NoetherError("TypeError", f"'{c}' expects 2 arguments", expr.span)
+            t1, t2 = self.check_expr(args[0]), self.check_expr(args[1])
+            if not types_compatible(t1, t2): raise NoetherError("TypeError", f"'{c}' arguments must match: {t1} vs {t2}", expr.span)
+            return t1
+
+        if c == "clamp":
+            if len(args) != 3: raise NoetherError("TypeError", "'clamp' expects 3 arguments", expr.span)
+            t1, t2, t3 = self.check_expr(args[0]), self.check_expr(args[1]), self.check_expr(args[2])
+            if not (types_compatible(t1, t2) and types_compatible(t1, t3)):
+                raise NoetherError("TypeError", f"'clamp' arguments must match: {t1}, {t2}, {t3}", expr.span)
+            return t1
+
+        if c == "len":
+            if len(args) != 1: raise NoetherError("TypeError", "'len' expects 1 argument", expr.span)
+            at = self.check_expr(args[0])
+            if isinstance(at, ListType) or at == T_STR: return T_I64
+            raise NoetherError("TypeError", f"'len' requires list or str, got {at}", expr.span)
+
+        # --- SO(3) Quaternions & 3D Rigid Transforms ---
+        if c == "quat_axis_angle":
+            if len(args) != 4: raise NoetherError("TypeError", "'quat_axis_angle(ax, ay, az, angle_rad)' expects 4 arguments", expr.span)
+            for a in args[:3]:
+                if self.check_expr(a) not in (T_F64, T_I64):
+                    raise NoetherError("TypeError", "Quaternion axis components must be numeric scalars", a.span)
+            ang = self.check_expr(args[3])
+            if not types_compatible(QuantityType(DIM_RAD), ang):
+                raise NoetherError("DimensionError", f"'quat_axis_angle' angle must have dimension [rad], got {ang}", args[3].span)
+            self.report.monitored_runtime.append("SO(3) quaternion axis normalization checked at runtime (rejects zero-norm axis).")
+            return T_QUAT
+
+        if c == "quat_normalize":
+            if len(args) != 1 or self.check_expr(args[0]) != T_QUAT:
+                raise NoetherError("TypeError", "'quat_normalize(q)' expects 1 Quat argument", expr.span)
+            return T_QUAT
+
+        if c == "quat_mul":
+            if len(args) != 2 or self.check_expr(args[0]) != T_QUAT or self.check_expr(args[1]) != T_QUAT:
+                raise NoetherError("TypeError", "'quat_mul(q1, q2)' expects 2 Quat arguments", expr.span)
+            return T_QUAT
+
+        if c == "vec3":
+            if len(args) != 3: raise NoetherError("TypeError", "'vec3' expects 3 arguments", expr.span)
+            for a in args:
+                if self.check_expr(a) not in (T_F64, T_I64):
+                    raise NoetherError("TypeError", "'vec3' components must be numeric scalars", a.span)
+            return Vec3Type(DIM_ONE, "__unframed__")
+
+        if c == "transform":
+            if len(args) != 6: raise NoetherError("TypeError", "'transform(From, To, tx, ty, tz, yaw)' expects 6 arguments", expr.span)
+            if not isinstance(args[0], ast.VarExpr) or not isinstance(args[1], ast.VarExpr):
+                raise NoetherError("FrameError", "First two arguments to 'transform' must be frame names", expr.span)
+            f1, f2 = args[0].name, args[1].name
+            for f in (f1, f2):
+                if f not in self.frames: raise NoetherError("FrameError", f"Undeclared coordinate frame '{f}'", expr.span)
+            for a in args[2:5]:
+                if not types_compatible(QuantityType(DIM_M), self.check_expr(a)):
+                    raise NoetherError("DimensionError", "Transform translation must have dimension [m]", a.span)
+            if not types_compatible(QuantityType(DIM_RAD), self.check_expr(args[5])):
+                raise NoetherError("DimensionError", "Transform rotation angle must have dimension [rad]", args[5].span)
+            return TransformType(f1, f2)
+
+        if c == "transform3d":
+            if len(args) != 6: raise NoetherError("TypeError", "'transform3d(From, To, tx, ty, tz, quat)' expects 6 arguments", expr.span)
+            if not isinstance(args[0], ast.VarExpr) or not isinstance(args[1], ast.VarExpr):
+                raise NoetherError("FrameError", "First two arguments to 'transform3d' must be frame names", expr.span)
+            f1, f2 = args[0].name, args[1].name
+            for f in (f1, f2):
+                if f not in self.frames: raise NoetherError("FrameError", f"Undeclared coordinate frame '{f}'", expr.span)
+            for a in args[2:5]:
+                if not types_compatible(QuantityType(DIM_M), self.check_expr(a)):
+                    raise NoetherError("DimensionError", "transform3d translation must have dimension [m]", a.span)
+            if self.check_expr(args[5]) != T_QUAT:
+                raise NoetherError("TypeError", "transform3d 6th argument must be a SO(3) Quat", args[5].span)
+            return TransformType(f1, f2)
+
+        if c == "apply":
+            if len(args) != 2: raise NoetherError("TypeError", "'apply' expects 2 arguments", expr.span)
+            tft, vt = self.check_expr(args[0]), self.check_expr(args[1])
+            if not isinstance(tft, TransformType) or not isinstance(vt, Vec3Type):
+                raise NoetherError("TypeError", f"'apply' expects (Transform, Vec3), got ({tft}, {vt})", expr.span)
+            if tft.from_frame != vt.frame:
+                raise NoetherError("FrameMismatchError", f"Cannot apply Transform<{tft.from_frame} -> {tft.to_frame}> to vector in frame '{vt.frame}'!", expr.span)
+            return Vec3Type(vt.dim, tft.to_frame)
+
+        if c == "compose":
+            if len(args) != 2: raise NoetherError("TypeError", "'compose' expects 2 arguments", expr.span)
+            t1, t2 = self.check_expr(args[0]), self.check_expr(args[1])
+            if not isinstance(t1, TransformType) or not isinstance(t2, TransformType):
+                raise NoetherError("TypeError", f"'compose' expects two Transforms", expr.span)
+            if t1.from_frame != t2.to_frame:
+                raise NoetherError("FrameMismatchError", f"Cannot compose Transform<{t1.from_frame} -> {t1.to_frame}> with Transform<{t2.from_frame} -> {t2.to_frame}>", expr.span)
+            return TransformType(t2.from_frame, t1.to_frame)
+
+        if c == "dot":
+            if len(args) != 2: raise NoetherError("TypeError", "'dot' expects 2 arguments", expr.span)
+            t1, t2 = self.check_expr(args[0]), self.check_expr(args[1])
+            if not isinstance(t1, Vec3Type) or not isinstance(t2, Vec3Type):
+                raise NoetherError("TypeError", "'dot' expects two Vec3 values", expr.span)
+            if t1.frame != t2.frame:
+                raise NoetherError("FrameMismatchError", f"Cannot dot vectors in different frames: '{t1.frame}' vs '{t2.frame}'", expr.span)
+            prod = t1.dim * t2.dim
+            return T_F64 if prod.is_dimensionless() else QuantityType(prod)
+
+        if c == "norm":
+            if len(args) != 1: raise NoetherError("TypeError", "'norm' expects 1 argument", expr.span)
+            vt = self.check_expr(args[0])
+            if not isinstance(vt, Vec3Type): raise NoetherError("TypeError", "'norm' expects Vec3", expr.span)
+            return QuantityType(vt.dim)
+
+        # --- Linear Conservation Primitives ---
+        if c == "source":
+            if len(args) != 1: raise NoetherError("TypeError", "'source' expects 1 argument", expr.span)
+            at = self.check_expr(args[0])
+            if not isinstance(at, QuantityType): raise NoetherError("TypeError", f"'source' requires Quantity<Dim>, got {at}", expr.span)
+            return ConservedType(at.dim)
+
+        if c == "split":
+            if len(args) != 2: raise NoetherError("TypeError", "'split' expects 2 arguments", expr.span)
+            ct, rt = self.check_expr(args[0]), self.check_expr(args[1])
+            if not isinstance(ct, ConservedType): raise NoetherError("TypeError", "'split' requires conserved<Dim>", expr.span)
+            if rt != T_F64: raise NoetherError("TypeError", "'split' ratio must be f64", expr.span)
+            self.report.monitored_runtime.append("`split()` ratio bounds check (0.0 <= r <= 1.0) verified at runtime.")
+            return Tuple2Type(ct, ct)
+
+        if c == "merge":
+            if len(args) != 2: raise NoetherError("TypeError", "'merge' expects 2 arguments", expr.span)
+            t1, t2 = self.check_expr(args[0]), self.check_expr(args[1])
+            if not isinstance(t1, ConservedType) or not isinstance(t2, ConservedType):
+                raise NoetherError("TypeError", "'merge' requires two conserved<Dim> values", expr.span)
+            if t1.dim != t2.dim:
+                raise NoetherError("DimensionMismatchError", f"Cannot merge conserved quantities of different dimensions: {t1.dim} vs {t2.dim}", expr.span)
+            return t1
+
+        if c == "dissipate":
+            if len(args) != 1: raise NoetherError("TypeError", "'dissipate' expects 1 argument", expr.span)
+            ct = self.check_expr(args[0])
+            if not isinstance(ct, ConservedType): raise NoetherError("TypeError", "'dissipate' requires conserved<Dim>", expr.span)
+            return T_VOID
+
+        if c == "measure":
+            if len(args) != 1: raise NoetherError("TypeError", "'measure' expects 1 argument", expr.span)
+            ct = self.check_expr(args[0], borrow_linear=True)
+            if not isinstance(ct, ConservedType): raise NoetherError("TypeError", "'measure' requires conserved<Dim>", expr.span)
+            return QuantityType(ct.dim)
+
+        # --- Result ---
+        if c == "Ok":
+            if len(args) != 1: raise NoetherError("TypeError", "'Ok' expects 1 argument", expr.span)
+            return ResultType(self.check_expr(args[0]), T_ANY)
+        if c == "Err":
+            if len(args) != 1: raise NoetherError("TypeError", "'Err' expects 1 argument", expr.span)
+            return ResultType(T_ANY, self.check_expr(args[0]))
+        if c == "is_ok":
+            if len(args) != 1 or not isinstance(self.check_expr(args[0]), ResultType):
+                raise NoetherError("TypeError", "'is_ok' expects Result<T, E>", expr.span)
+            return T_BOOL
+        if c == "unwrap":
+            if len(args) != 1: raise NoetherError("TypeError", "'unwrap' expects 1 argument", expr.span)
+            rt = self.check_expr(args[0])
+            if not isinstance(rt, ResultType): raise NoetherError("TypeError", "'unwrap' expects Result<T, E>", expr.span)
+            return rt.ok_type
+        if c == "unwrap_or":
+            if len(args) != 2: raise NoetherError("TypeError", "'unwrap_or' expects 2 arguments", expr.span)
+            rt, dt = self.check_expr(args[0]), self.check_expr(args[1])
+            if not isinstance(rt, ResultType): raise NoetherError("TypeError", "'unwrap_or' expects Result<T, E>", expr.span)
+            if not types_compatible(rt.ok_type, dt): raise NoetherError("TypeError", "'unwrap_or' default incompatible", expr.span)
+            return dt if isinstance(rt.ok_type, AnyType) else rt.ok_type
+
+        # --- Hybrid Simulation + Phase 4 Integrator Structural Compatibility ---
+        if c == "simulate":
+            if len(args) not in (3, 4):
+                raise NoetherError("TypeError", "'simulate(System, duration, dt, [method])' expects 3 or 4 arguments", expr.span)
+            if not isinstance(args[0], ast.VarExpr) or args[0].name not in self.hybrids:
+                raise NoetherError("HybridError", "First argument to 'simulate' must be a declared hybrid system name", args[0].span)
+            h = self.hybrids[args[0].name]
+            if not types_compatible(QuantityType(DIM_S), self.check_expr(args[1])):
+                raise NoetherError("TimeDimensionError", "Simulation duration must have dimension [s]", args[1].span)
+            if not types_compatible(QuantityType(DIM_S), self.check_expr(args[2])):
+                raise NoetherError("TimeDimensionError", "Simulation time step dt must have dimension [s]", args[2].span)
+            method_str = "rk4"
+            if len(args) == 4:
+                mt = self.check_expr(args[3])
+                if mt != T_STR:
+                    raise NoetherError("TypeError", "Integrator method must be str", args[3].span)
+                if isinstance(args[3], ast.StrLit):
+                    method_str = args[3].value
+            chk = analyze_integrator_compatibility(h, method_str)
+            if not chk.compatible:
+                raise NoetherError("IntegratorCompatibilityError", chk.message, expr.span)
+            self.report.proven_static.append(chk.message)
+            if chk.warning:
+                self.report.warnings.append(chk.warning)
+            return T_F64
+
+        if c in self.functions:
+            params, ret = self.functions[c]
+            if len(args) != len(params):
+                raise NoetherError("TypeError", f"Function '{c}' expects {len(params)} arguments, got {len(args)}", expr.span)
+            for arg_expr, (pname, ptype) in zip(args, params):
+                at = self.check_expr(arg_expr)
+                if not types_compatible(ptype, at):
+                    raise NoetherError("TypeError", f"Argument '{pname}' of '{c}' expects {ptype}, got {at}", arg_expr.span)
+            return ret
+
+        raise NoetherError("NameError", f"Unknown function '{c}'", expr.span)

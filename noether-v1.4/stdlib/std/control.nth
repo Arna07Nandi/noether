@@ -1,0 +1,13 @@
+// Noether v1.0 Standard Library — Dimensionally-Generic Control (std::control)
+
+fn euler_step<D>(x: Quantity<D>, rate: Quantity<D/s>, dt: s) -> Quantity<D> {
+    return x + rate * dt;
+}
+
+fn tracking_error<D>(target: Quantity<D>, measured: Quantity<D>) -> Quantity<D> {
+    return target - measured;
+}
+
+fn lerp_quantity<D>(a: Quantity<D>, b: Quantity<D>, alpha: f64) -> Quantity<D> {
+    return a + (b - a) * alpha;
+}

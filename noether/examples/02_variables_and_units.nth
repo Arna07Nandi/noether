@@ -1,0 +1,14 @@
+// 02 — Variables, SI Dimensions, and Zero-Cost Compile-Time Scaling
+fn main() {
+    let distance: m = 1.5 [km] + 250.0 [m];
+    let elapsed: s = 2.0 [min] + 30.0 [s];
+    let avg_speed: m/s = distance / elapsed;
+
+    // Imperial-to-SI interoperability without Mars Climate Orbiter disasters:
+    let thrust_us: N = 100.0 [lbf];
+    let thrust_eu: N = 500.0 [N];
+    let total_thrust: N = thrust_us + thrust_eu;
+
+    print("Average speed (m/s):", avg_speed);
+    print("Total thrust (N):", total_thrust);
+}

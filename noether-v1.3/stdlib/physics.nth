@@ -1,0 +1,32 @@
+// Noether Standard Library: physics.nth
+// Core Port-Hamiltonian power-conjugate ports and physical energy helpers.
+
+port Electrical { effort: V, flow: A }
+port Mechanical { effort: N, flow: m/s }
+port Rotational { effort: N*m, flow: rad/s }
+port Hydraulic  { effort: Pa, flow: m^3/s }
+
+fn kinetic_energy(mass: kg, velocity: m/s) -> J {
+    return 0.5 * mass * velocity * velocity;
+}
+
+fn rotational_kinetic_energy(inertia: kg*m^2, omega: rad/s) -> J {
+    return 0.5 * inertia * (omega * omega) / (1.0 [rad^2]);
+}
+
+fn potential_energy(mass: kg, height: m) -> J {
+    let g: m/s^2 = 9.80665 [m/s^2];
+    return mass * g * height;
+}
+
+fn ohms_law_voltage(current: A, resistance: Ohm) -> V {
+    return current * resistance;
+}
+
+fn electrical_power(voltage: V, current: A) -> W {
+    return voltage * current;
+}
+
+fn mechanical_power(torque: N*m, omega: rad/s) -> W {
+    return torque * omega;
+}

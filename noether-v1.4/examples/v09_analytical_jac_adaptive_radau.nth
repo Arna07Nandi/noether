@@ -1,0 +1,35 @@
+// Noether v0.9 Flagship Example:
+// 1. Compile-Time Symbolic Analytical Jacobian on Stiff Two-Timescale RC Network
+// 2. Adaptive L-Stable Radau IIA(3,2) with L-Damped Error Filter
+// 3. Exact Degree-2 Radau Collocation Zero-Crossing Bisection on BouncingBall
+
+hybrid TwoTimescaleStiffRC {
+    param R1: Ohm = 1.0 [Ohm];
+    param C1: F = 0.0001 [F];
+    param R2: Ohm = 1000.0 [Ohm];
+    param C2: F = 0.001 [F];
+    state v1: V = 10.0 [V];
+    state v2: V = 0.0 [V];
+    der v1 = -v1 / (R1 * C1);
+    der v2 = (v1 - v2) / (R2 * C2);
+    energy = 0.5 * C1 * v1 * v1 + 0.5 * C2 * v2 * v2;
+}
+
+hybrid BouncingBallRadau {
+    param g: m/s^2 = 9.81 [m/s^2];
+    state x: m = 1.0 [m];
+    state v: m/s = 0.0 [m/s];
+    assume x >= 0.0 [m];
+    der x = v;
+    der v = -g;
+    energy = 0.5 * 1.0 [kg] * v * v + 1.0 [kg] * g * x;
+    on x <= 0.0 [m] && v < 0.0 [m/s] {
+        x = 0.0 [m];
+        v = -0.8 * v;
+    }
+}
+
+let e_stiff = simulate(TwoTimescaleStiffRC, 1.0 [s], 0.001 [s], "radau_adaptive");
+let e_ball = simulate(BouncingBallRadau, 0.8 [s], 0.02 [s], "radau_adaptive");
+print("Two-Timescale Stiff RC Final Energy (radau_adaptive, J):", e_stiff);
+print("BouncingBall Final Energy (radau_adaptive + collocation bisection, J):", e_ball);

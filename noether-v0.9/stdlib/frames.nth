@@ -1,0 +1,11 @@
+// Noether Standard Library: frames.nth
+// Canonical 3D reference frames for robotics and cyber-physical kinematics.
+
+frame World;
+frame Base;
+frame EndEffector;
+frame Sensor;
+
+fn planar_link_transform_base_to_world(x: m, y: m, yaw: rad) -> Transform<Base -> World> {
+    return transform(Base, World, x, y, 0.0 [m], yaw);
+}

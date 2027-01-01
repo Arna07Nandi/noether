@@ -1,0 +1,49 @@
+{
+  "version": "Noether v1.0.0",
+  "environment": {
+    "platform": "Linux-6.12.105+-x86_64-with-glibc2.36",
+    "python": "3.11.2",
+    "gcc": "gcc (Debian 12.2.0-14+deb12u1) 12.2.0"
+  },
+  "benchmark_1_cse_jacobian_vs_fd": {
+    "radau": {
+      "steps": 5000,
+      "cse_temps": 19,
+      "raw_jac_c_chars": 1278,
+      "cse_jac_c_chars": 572,
+      "code_size_reduction_x": 2.23,
+      "cse_median_ms": 5.4802,
+      "cse_stdev_ms": 0.0447,
+      "fd_median_ms": 7.3492,
+      "fd_stdev_ms": 0.2788,
+      "speedup_vs_fd_x": 1.34,
+      "energy_J": 9.803048,
+      "cse_binary_bytes": 28568,
+      "fd_binary_bytes": 28624
+    },
+    "implicit_midpoint": {
+      "steps": 5000,
+      "cse_temps": 19,
+      "raw_jac_c_chars": 1278,
+      "cse_jac_c_chars": 572,
+      "code_size_reduction_x": 2.23,
+      "cse_median_ms": 1.9479,
+      "cse_stdev_ms": 0.1247,
+      "fd_median_ms": 2.3011,
+      "fd_stdev_ms": 0.0778,
+      "speedup_vs_fd_x": 1.18,
+      "energy_J": 9.577493,
+      "cse_binary_bytes": 32664,
+      "fd_binary_bytes": 28624
+    }
+  },
+  "benchmark_2_stdlib_zero_cost_abstraction": {
+    "stdlib_output": "200000.000000 200.000000",
+    "inline_output": "200000.000000 200.000000",
+    "stdlib_median_ms": 0.539,
+    "inline_median_ms": 0.5832,
+    "stdlib_binary_bytes": 16008,
+    "inline_binary_bytes": 16008,
+    "binary_overhead_bytes": 0
+  }
+}

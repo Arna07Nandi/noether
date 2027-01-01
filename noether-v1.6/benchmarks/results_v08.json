@@ -1,0 +1,110 @@
+{
+  "version": "Noether v0.8",
+  "environment": {
+    "platform": "Linux-6.12.105+-x86_64-with-glibc2.36",
+    "python": "3.11.2",
+    "gcc": "gcc (Debian 12.2.0-14+deb12u1) 12.2.0"
+  },
+  "benchmark_1_stiff_radau_vs_midpoint_vs_rk4": {
+    "ultra_stiff_lambda_dt_minus_100": {
+      "radau": {
+        "final_energy_J": 0.0,
+        "parasitic_energy_pct": 0.0,
+        "median_ms": 0.498,
+        "stdev_ms": 0.1181,
+        "binary_bytes": 16016
+      },
+      "implicit_midpoint": {
+        "final_energy_J": 0.002246,
+        "parasitic_energy_pct": 44.92,
+        "median_ms": 0.4175,
+        "stdev_ms": 0.0194,
+        "binary_bytes": 16016
+      },
+      "rk4": {
+        "final_energy_J": 5.633855485949986e+129,
+        "parasitic_energy_pct": 1.126771097189997e+134,
+        "median_ms": 0.4554,
+        "stdev_ms": 0.0255,
+        "binary_bytes": 16016
+      }
+    },
+    "order_accuracy_moderate": {
+      "exact_energy_J": 0.091578194,
+      "radau": {
+        "final_energy_J": 0.091539,
+        "abs_error_J": 3.919444367089797e-05,
+        "median_ms": 0.4387
+      },
+      "implicit_midpoint": {
+        "final_energy_J": 0.090358,
+        "abs_error_J": 0.0012201944436708995,
+        "median_ms": 0.4286
+      }
+    }
+  },
+  "benchmark_2_shockley_damped_newton_dae": {
+    "exact_v_d_V": 3.616534656,
+    "exact_energy_J": 0.006451831,
+    "initial_guess_V": 8.0,
+    "rk4": {
+      "steps": 1000,
+      "dae_status": "INDEX1_NEWTON",
+      "sympy_analysis_ms": 138.47,
+      "measured_energy_J": 0.006452,
+      "abs_error_J": 1.6942688027370145e-07,
+      "median_ms": 0.55,
+      "stdev_ms": 0.0831,
+      "binary_bytes": 16064
+    },
+    "radau": {
+      "steps": 1000,
+      "dae_status": "INDEX1_NEWTON",
+      "sympy_analysis_ms": 16.95,
+      "measured_energy_J": 0.006452,
+      "abs_error_J": 1.6942688027370145e-07,
+      "median_ms": 0.5947,
+      "stdev_ms": 0.0257,
+      "binary_bytes": 20160
+    }
+  },
+  "benchmark_3_baumgarte_sweep_and_fixed_arrays": {
+    "baumgarte_100s_sweep": {
+      "alpha_0.0": {
+        "alpha": 0.0,
+        "final_energy_J": 9.858448,
+        "energy_err_J": 0.048447999999998714,
+        "manifold_drift_m2": 0.007196,
+        "median_ms": 1.0881
+      },
+      "alpha_2.0": {
+        "alpha": 2.0,
+        "final_energy_J": 9.810016,
+        "energy_err_J": 1.5999999998683734e-05,
+        "manifold_drift_m2": 0.0,
+        "median_ms": 1.2553
+      },
+      "alpha_5.0": {
+        "alpha": 5.0,
+        "final_energy_J": 9.810018,
+        "energy_err_J": 1.799999999896329e-05,
+        "manifold_drift_m2": 0.0,
+        "median_ms": 1.3749
+      },
+      "alpha_10.0": {
+        "alpha": 10.0,
+        "final_energy_J": 9.810233,
+        "energy_err_J": 0.00023299999999970566,
+        "manifold_drift_m2": 1e-06,
+        "median_ms": 1.2982
+      }
+    },
+    "stack_footprint_bytes": {
+      "fixed_array_N3_struct_bytes": 32,
+      "dynamic_list_64_struct_bytes": 520,
+      "stack_reduction_factor": 16.25,
+      "fixed_array_binary_bytes": 16016,
+      "dynamic_list_binary_bytes": 16016
+    }
+  }
+}

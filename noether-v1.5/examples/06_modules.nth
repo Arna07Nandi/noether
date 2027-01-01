@@ -1,0 +1,17 @@
+// 06 — Standard Library Modules (physics, frames, control)
+import physics;
+import frames;
+import control;
+
+fn main() {
+    let ke: J = kinetic_energy(1500.0 [kg], 20.0 [m/s]);
+    let pe: J = potential_energy(1500.0 [kg], 10.0 [m]);
+    let tau: N*m = pd_torque(1.0 [rad], 0.4 [rad], 0.2 [rad/s], 25.0 [N*m/rad], 3.0 [N*m*s/rad], 20.0 [N*m]);
+    let tf: Transform<Base -> World> = planar_link_transform_base_to_world(1.0 [m], 2.0 [m], 0.0 [rad]);
+    let p_w: Vec3<m, World> = apply(tf, vec3(0.5, 0.0, 0.0) [m @ Base]);
+
+    print("Kinetic Energy (J):", ke);
+    print("Potential Energy (J):", pe);
+    print("PD Controller Torque (N*m):", tau);
+    print("Transformed World Point (m):", p_w);
+}
